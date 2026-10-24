@@ -19,6 +19,7 @@ class JobService(QtCore.QObject):
         self.store=J.Store()
         self.records={r['id']:r for r in self.store.history()}
         self.runners={}
+        self.slots={}
         self.clients={}
         # Historical local processes cannot safely be adopted from a PID alone.
         # A submitted cluster job can: SLURM still knows it by its job id.
@@ -112,10 +113,7 @@ class JobService(QtCore.QObject):
             record.update(state='unverified',message='Cannot resume cluster job: %s'%exc);self.store.write(record);return
         self.runners[ident]=job
         self._watch_remote(ident,job)
-        job.progress.connect(lambda value,i=ident:self.progress(i,value))
-        job.finished_ok.connect(lambda report,i=ident:self.finish(i,'completed',report))
-        job.failed.connect(lambda msg,i=ident:self.finish(i,'failed',msg))
-        job.aborted.connect(lambda msg,i=ident:self.finish(i,'cancelled',msg))
+        self._listen(ident,job)
         job.resume(record['remote'])
         self.changed.emit()
 
@@ -139,12 +137,17 @@ class JobService(QtCore.QObject):
         self.clients[ident]=runner.parent()  # keep completion callbacks alive if a dock is replaced
         runner.setParent(self)
         self.runners[ident]=runner
-        runner.progress.connect(lambda value,i=ident:self.progress(i,value))
-        runner.finished_ok.connect(lambda report,i=ident:self.finish(i,'completed',report))
-        runner.failed.connect(lambda msg,i=ident:self.finish(i,'failed',msg))
-        runner.aborted.connect(lambda msg,i=ident:self.finish(i,'cancelled',msg))
+        self._listen(ident,runner)
         if runner.is_running(): self.update_running(runner)
         self.changed.emit()
+
+    def _listen(self, ident, runner):
+        slots=((runner.progress,lambda value,i=ident:self.progress(i,value)),
+               (runner.finished_ok,lambda report,i=ident:self.finish(i,'completed',report)),
+               (runner.failed,lambda msg,i=ident:self.finish(i,'failed',msg)),
+               (runner.aborted,lambda msg,i=ident:self.finish(i,'cancelled',msg)))
+        for signal,slot in slots:signal.connect(slot)
+        self.slots[ident]=slots
 
     def owns(self, runner):
         return runner in self.runners.values()
@@ -160,14 +163,14 @@ class JobService(QtCore.QObject):
         self.changed.emit()
 
     def progress(self, ident, value):
-        r=self.records[ident]
-        if r['state'] in J.TERMINAL:return
+        r=self.records.get(ident)
+        if r is None or r['state'] in J.TERMINAL:return
         r.update(progress=value,updated=time.time())
         self.store.write(r);self.changed.emit()
 
     def finish(self, ident, state, result):
-        r=self.records[ident]
-        if r['state'] in J.TERMINAL:return
+        r=self.records.get(ident)
+        if r is None or r['state'] in J.TERMINAL:return
         # Macro Abort buttons can cancel directly, bypassing manager.cancel().
         if state=='cancelled' and r['state']!='cancelling':self.store.transition(r,'cancelling')
         runner=self.runners[ident]
@@ -178,8 +181,15 @@ class JobService(QtCore.QObject):
             archived=self.store.root/(ident+'.log')
             shutil.copyfile(log_path,archived)
             log_path=str(archived)
-        self.store.transition(r,state,result=result,log_path=log_path)
+        # The running message ("case-hpc unreachable ... retrying") is stale
+        # once the job ends: the outcome's first line replaces it.
+        outcome=result.strip().splitlines()[0] if isinstance(result,str) and result.strip() else None
+        self.store.transition(r,state,result=result,log_path=log_path,message=outcome)
         self.runners.pop(ident,None)
+        # A panel reuses its runner for its next job; this job's handlers
+        # would fire for that one too, and fail once this record is cleared.
+        for signal,slot in self.slots.pop(ident,()):
+            signal.disconnect(slot)
         self.changed.emit()
 
     def cancel(self, ident):

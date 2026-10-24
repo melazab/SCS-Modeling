@@ -82,6 +82,39 @@ class JobTests(unittest.TestCase):
             self.assertTrue(all(r['log_path'] for r in service.records.values()))
             self.assertEqual(len(store.history()),2)
 
+    def test_reused_runner_forgets_cleared_job(self):
+        # 2026-10-24: a panel's runner kept the cancelled job's handlers, and
+        # once that job was cleared they raised KeyError for the next one.
+        with tempfile.TemporaryDirectory() as tmp:
+            store=J.Store(tmp)
+            with patch.object(S.J,'Store',return_value=store):service=S.JobService()
+            doc=SimpleNamespace(Name='a',Label='A',FileName='',getObject=lambda _:None)
+            script=Path(tmp)/'worker.py'
+            runner=AsyncProcessRunner(None,sys.executable,str(script),'RESULT ')
+            calls=[]
+            for body in ("import sys\nprint('PROGRESS 5')\nsys.exit('boom')\n",
+                         "print('PROGRESS 35')\nprint('RESULT {\"answer\":42}')\n"):
+                script.write_text(body)
+                loop=QtCore.QEventLoop()
+                def done(*args):loop.quit()
+                runner.finished_ok.connect(done);runner.failed.connect(done)
+                service.submit(doc,'Solve',runner,[tmp],{})
+                timer=QtCore.QTimer();timer.setSingleShot(True);timer.timeout.connect(loop.quit);timer.start(5000)
+                loop.exec();timer.stop()
+                runner.finished_ok.disconnect(done);runner.failed.disconnect(done)
+                if not calls:
+                    first=next(iter(service.records.values()))
+                    self.assertEqual(first['state'],'failed')
+                    self.assertEqual(first['message'],first['result'].splitlines()[0])
+                    service.clear_finished()
+                    for name in ('progress','finish'):
+                        setattr(service,name,lambda ident,*a,f=getattr(service,name):(calls.append(ident),f(ident,*a)))
+                    calls.append(None)
+            self.assertNotIn(first['id'],calls)
+            (second,)=service.records.values()
+            self.assertEqual((second['state'],second['message']),('completed',None))
+            self.assertEqual(service.slots,{})
+
     def test_manager_cancels_real_worker(self):
         with tempfile.TemporaryDirectory() as tmp:
             store=J.Store(tmp)
