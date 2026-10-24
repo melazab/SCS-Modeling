@@ -32,6 +32,7 @@ if [[ $STAGE == solve || $STAGE == both || $STAGE == basis ]]; then
   # The solution stays here (~12 GB at T6-T12 resolution); FreeCAD plots any
   # montage from each contact's potential at the drawn surfaces.
   echo "== surface basis $(date)"
+  echo "PROGRESS 97"      # its own stage in the panels (scs_stages.SOLVE_STAGES)
   "$SCS_PY" -u surface_basis.py "$RUN" $BG_FLAG
 fi
 echo "== DONE $(date)"

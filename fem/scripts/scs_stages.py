@@ -27,11 +27,14 @@ except ImportError:                                     # pragma: no cover
 MESH_STAGES = ((0, "Size field", True), (60, "Tetrahedra", False), (75, "Tissues", False),
                (85, "Dura check", False), (92, "Preview", False))
 # solve_lead.py's scale: tissues and islands to 5, the Elmer mesh to 12, then
-# one step per contact to 95; saving (and on a cluster the surface basis) after.
+# one step per contact to 95 and the save. A cluster job then builds the
+# surface basis (mesh_solve.sbatch reports 97): 20+ min at 49 M nodes, which
+# under "Save" read as not done (Mohamed, 2026-10-24).
 SOLVE_STAGES = ((0, "Tissues", False), (5, "Elmer mesh", False), (12, "Contacts", True),
-                (95, "Save", False))
+                (95, "Save", False), (97, "Surface basis", False))
 STAGES = {"Mesh": MESH_STAGES, "Solve": SOLVE_STAGES}
 DOWNLOAD = "Download"      # a cluster job's results coming back, after its last stage
+LATE = ("Surface basis", DOWNLOAD)     # cluster-only: their marks appear once a job reaches them
 
 
 def downloading(message):
@@ -152,7 +155,7 @@ class StageView(QtWidgets.QWidget):
     def __init__(self, task="Mesh", parent=None):
         super().__init__(parent)
         self.task, self.clock, self.ident = task, StageClock(None), "panel"
-        self._pct, self._started, self._dl = 0, None, False
+        self._pct, self._started, self._dl, self._reach = 0, None, False, -1
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(3)
@@ -196,14 +199,16 @@ class StageView(QtWidgets.QWidget):
             m.setStyleSheet("QLabel { color: %s; background: %s; border-radius: 3px; padding: 1px 4px; %s }"
                             % (fg, bg, "font-weight: bold;" if bold else ""))
 
-    def _download_mark(self, visible):
-        self._dl = visible
-        if self.marks:
-            self.marks[-1].setVisible(visible)
+    def _late(self, k):
+        """Show the LATE marks up to stage k, the furthest reached; None hides them."""
+        self._reach = -1 if k is None else max(self._reach, k)
+        for i, name in enumerate(self.names):
+            if name in LATE:
+                self.marks[i].setVisible(i <= self._reach)
 
     def idle(self, text=""):
-        self._started = None
-        self._download_mark(False)
+        self._started, self._dl = None, False
+        self._late(None)
         self.resources.setVisible(False)
         self._paint(None, "idle")
         self.bar.setRange(0, 1)
@@ -220,9 +225,9 @@ class StageView(QtWidgets.QWidget):
             self._started = submitted
 
     def start(self, text=""):
-        self._started = time.time()
+        self._started, self._dl = time.time(), False
         self.clock, self.ident = StageClock(None), "panel"
-        self._download_mark(False)
+        self._late(None)
         self.bar.setVisible(True)
         self.progress(0)
         self.set_caption(text)
@@ -231,9 +236,13 @@ class StageView(QtWidgets.QWidget):
         self._pct = pct
         k, _name, frac, _ = stage_of(self.task, pct)
         self.clock.update(self.ident, self.task, pct)
+        self._late(k)
         self._paint(k, "running")
-        if frac is None:
-            self.bar.setRange(0, 0)               # busy: the worker reports nothing here
+        # Busy while the worker reports nothing here, and until a stage that
+        # counts steps finishes its first: an empty bar at "Contacts · 0 %"
+        # read as stalled while contact 1 solved for two hours.
+        if not frac:
+            self.bar.setRange(0, 0)
         else:
             self.bar.setRange(0, 1000)
             self.bar.setValue(int(1000*frac))
@@ -247,7 +256,8 @@ class StageView(QtWidgets.QWidget):
         if self.marks:
             k = stage_of(self.task, self._pct, dl)[0]
             if dl:
-                self._download_mark(True)
+                self._dl = True
+                self._late(k)
                 self._paint(k, "running")
                 self.bar.setRange(0, 0)
             for i, n in enumerate(self.names):
