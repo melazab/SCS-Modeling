@@ -23,6 +23,18 @@ if [[ $STAGE == mesh || $STAGE == both ]]; then
 fi
 if [[ $STAGE == solve || $STAGE == both ]]; then
   echo "== solve $(date)"
+  # Elmer's case and per-partition results (110-160 GB a run) live on group
+  # scratch (2 T): the tlv /home quota is 300 G HARD and a full one killed a
+  # save. Scratch is purged 14 days after the last change, so archive what is
+  # worth keeping with rclone move to box:lead_runs/<run>/. A run that already
+  # has a real elmer directory here (resuming) keeps it.
+  ELMER_DIR="$RUN/elmer${BG_FLAG:+_bg}"
+  if [[ ! -d $ELMER_DIR ]]; then
+    SCRATCH_DIR="/scratch/pioneer/users/$USER/scs/$(basename "$RUN")/$(basename "$ELMER_DIR")"
+    mkdir -p "$SCRATCH_DIR"
+    ln -sfn "$SCRATCH_DIR" "$ELMER_DIR"
+    echo "== Elmer files in $SCRATCH_DIR"
+  fi
   "$SCS_PY" -u solve_lead.py "$RUN" --lead-dir "$RUN/lead" $BG_FLAG --cpus "$NP" --memory-gb "$MEM_GB" \
     | tee "$RUN/solve_lead.log"
   # The same solve_report.json the Potential Visualizer writes after a local solve.
