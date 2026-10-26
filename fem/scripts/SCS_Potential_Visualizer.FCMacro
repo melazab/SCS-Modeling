@@ -7,6 +7,7 @@ combine those fields. A cluster solve keeps its solution there and plots from
 each contact's potential at the drawn surfaces (surface_basis.py). It does not
 generate meshes or save the CAD document.
 """
+import hashlib
 import json
 import os
 import sys
@@ -71,6 +72,9 @@ GROUP_NAME = "SCS_PotentialFieldViz"
 MONTAGE_NAME = "SCS_Montage"
 OBJECT_NAME = "SCS_PotentialVisualizerDock"    # QDockWidget identity, so re-running finds it
 MESH_GENERATOR_DOCK_NAME = "SCS_MeshGeneratorDock"
+# This macro's own text: a reopened dock keeps its panels only while it is current.
+with open(os.path.join(FEM_SCRIPTS_DIR, "SCS_Potential_Visualizer.FCMacro"), "rb") as _f:
+    SOURCE = hashlib.sha256(_f.read()).hexdigest()
 PIPE_LABELS = {
     "epidural": ("SCS_Epidural_PotentialField", "Epidural space -- SCS potential field"),
     "dura": ("SCS_Dura_PotentialField", "Dura -- SCS potential field"),
@@ -358,8 +362,8 @@ class PotentialVisualizerPanel(QtWidgets.QWidget):
         self.background_check = QtWidgets.QCheckBox("Include background tissue")
         self.background_check.setChecked(self.montage_obj.IncludeBackground)
         self.background_check.setToolTip(
-            "Solve the mesh volume outside the classified anatomy as conducting background "
-            "(bone conductivity). A separate solve, cached separately.")
+            "Solve the volume around the anatomy as soft tissue (0.004 S/m, as in RADO) "
+            "instead of an insulator. A separate solve, cached separately.")
         self.background_check.toggled.connect(
             lambda checked: setattr(self.montage_obj, 'IncludeBackground', checked))
         self.background_check.toggled.connect(self.refresh_gates)
@@ -953,6 +957,61 @@ class PotentialVisualizerPanel(QtWidgets.QWidget):
             self.solve_runner.abort()
 
 
+class DocumentVisualizerPanels(QtWidgets.QStackedWidget):
+    """One panel per model, with the active document selecting the visible one
+    (as in SCS Mesh Generator). A switch never retargets a solve: each panel
+    keeps its own runner, so a running job goes on reporting to the model that
+    started it while another model is shown or solved.
+
+    A panel adds SCS_Montage and the field pipelines to its document, so a
+    model gets one only when it already has SCS_Montage or when this macro is
+    run with it active; any other document shows a note and is left alone."""
+    def __init__(self):
+        super(DocumentVisualizerPanels, self).__init__()
+        self.source = SOURCE
+        self.panels = {}
+        self.empty = QtWidgets.QLabel("Run SCS Potential Visualizer with this model active to set it up.")
+        self.empty.setWordWrap(True)
+        self.empty.setAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop)
+        self.addWidget(self.empty)
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self.sync_document)
+        self.timer.start(250)
+
+    def adopt(self, panel):
+        """Take over a panel built before this container (its solve running)."""
+        self.panels[panel.doc.Name] = panel
+        self.addWidget(panel)
+
+    def busy(self):
+        return any(p.busy() for p in self.panels.values())
+
+    def sync_document(self, create=False):
+        documents = FreeCAD.listDocuments()
+        for name, panel in list(self.panels.items()):
+            if name not in documents or documents[name] is not panel.doc:
+                panel.on_dock_closing()
+                self.removeWidget(panel)
+                panel.deleteLater()
+                del self.panels[name]
+        doc = FreeCAD.ActiveDocument
+        panel = self.panels.get(doc.Name) if doc is not None else None
+        if panel is None and doc is not None and (create or doc.getObject(MONTAGE_NAME) is not None):
+            panel = PotentialVisualizerPanel(doc)
+            self.panels[doc.Name] = panel
+            self.addWidget(panel)
+        target = panel if panel is not None else self.empty
+        if self.currentWidget() is not target:
+            self.setCurrentWidget(target)
+            if panel is not None:
+                panel.refresh_gates()
+
+    def on_dock_closing(self):
+        self.timer.stop()
+        for panel in self.panels.values():
+            panel.on_dock_closing()
+
+
 def show_panel():
     doc = get_target_document()
     FreeCAD.setActiveDocument(doc.Name)
@@ -964,20 +1023,25 @@ def show_panel():
         dock = QtWidgets.QDockWidget("SCS Potential Visualizer", mw)
         dock.setObjectName(OBJECT_NAME)
         mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
-    else:
-        old_widget = dock.widget()
-        if old_widget is not None and hasattr(old_widget, 'busy') and old_widget.busy():
-            dock.show()
-            dock.raise_()
-            print('A solve is running for ' + old_widget.doc.Label + '. Monitor it in Job Manager.')
-            return dock
-        if old_widget is not None and hasattr(old_widget, "on_dock_closing"):
-            old_widget.on_dock_closing()
-    old_widget = dock.widget()
-    panel = PotentialVisualizerPanel(doc)
-    dock.setWidget(panel)
-    if old_widget is not None:
-        old_widget.deleteLater()
+    old = dock.widget()
+    # Reopening keeps the current panels, and any whose solve is still
+    # running, unless this macro's code changed and nothing is solving.
+    if old is not None and hasattr(old, "sync_document") and (old.busy() or getattr(old, "source", None) == SOURCE):
+        old.sync_document(create=True)
+        dock.show()
+        dock.raise_()
+        return dock
+    # A single panel from before the per-model container keeps its solve.
+    running = old is not None and not hasattr(old, "sync_document") and hasattr(old, "busy") and old.busy()
+    if old is not None and not running and hasattr(old, "on_dock_closing"):
+        old.on_dock_closing()
+    panels = DocumentVisualizerPanels()
+    dock.setWidget(panels)
+    if running:
+        panels.adopt(old)
+    elif old is not None:
+        old.deleteLater()
+    panels.sync_document(create=True)
     dock.show()
     dock.raise_()
     return dock
