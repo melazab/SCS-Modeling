@@ -114,6 +114,31 @@ class ElementTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'not connected to the lead'):
             E.drop_islands(big, tets, np.array([0, 1]), ['contact1', 'white'])
 
+    def test_enclosed_unlabelled_pockets_take_the_tissue_around_them(self):
+        nodes = np.array(np.meshgrid(*([np.linspace(0, 1, 7)] * 3), indexing='ij')).reshape(3, -1).T
+        nodes += np.random.default_rng(4).normal(0, .002, nodes.shape)
+        tets = Delaunay(nodes).simplices
+        order = ['grey', 'white', 'contact1']
+        cen = nodes[tets].mean(1)
+        labels = np.where(cen[:, 0] < .5, 0, 1)
+        nbr = E.face_neighbours(tets)
+        shell = (nbr < 0).any(axis=1)
+        labels[shell] = -1                                     # outside the anatomy: reaches the box
+        sliver = int(np.argmin(np.linalg.norm(cen - [.3, .5, .5], axis=1)))
+        labels[sliver] = -1                                    # a hole inside grey
+        metal = int(np.argmin(np.linalg.norm(cen - [.7, .5, .5], axis=1)))
+        labels[metal] = -1
+        labels[nbr[metal]] = 2                                 # a hole only a contact touches
+        out, report = E.fill_enclosed(nodes, tets, labels, order)
+        self.assertEqual(out[sliver], 0)
+        self.assertEqual(out[metal], -1)
+        np.testing.assert_array_equal(out[shell], -1)
+        self.assertEqual((report['pockets'], report['tets'], report['left_unlabelled_tets']), (1, 1, 1))
+        self.assertEqual(list(report['by_tissue']), ['grey'])
+        self.assertEqual(labels[sliver], -1)                   # the input is not modified
+        unchanged, empty = E.fill_enclosed(nodes, tets, np.zeros(len(tets), int), order)
+        self.assertEqual(empty['tets'], 0)
+
     def test_disconnected_domain_rejected(self):
         with self.assertRaisesRegex(RuntimeError, 'disconnected'):
             E.connectivity(np.array([[0, 1, 2, 3], [4, 5, 6, 7]]), 8)
