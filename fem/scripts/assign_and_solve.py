@@ -54,6 +54,16 @@ import artifacts
 
 INCLUDE_BACKGROUND = os.environ.get("SCS_BACKGROUND", "0") == "1"
 
+# The volume around the anatomy, when a solve includes it, is Khadka 2020's
+# soft tissue / intraforaminal tissue: 0.004 S/m (tissue_map.yaml soft_tissue),
+# Struijk's multipolar "surrounding layer" (Holsheimer 2002, Table 1). Left out,
+# the vertebral column is an insulated tube: the aorta then couples to it only
+# through the segmental arteries and the few points where it touches a disc or
+# vertebral body, and those points light up (2026-10-26). config.SIGMA
+# ["background"] still holds the vertebra value it always had; config.py is
+# part of the mesh signature, so changing it there would invalidate every mesh.
+SIGMA_SURROUND = C._load_tissue_map()[1]["soft_tissue"]
+
 
 CHUNK = 400_000
 ACCEPTED_RESIDUAL = 1e-6
@@ -232,7 +242,7 @@ def sigma_of(lab, include_background=None, order=None):
     below, nothing here assumed exactly 8 of them."""
     include_background = INCLUDE_BACKGROUND if include_background is None else include_background
     order = C.ORDER if order is None else order
-    s = np.full(len(lab), C.SIGMA["background"] if include_background else np.nan)
+    s = np.full(len(lab), SIGMA_SURROUND if include_background else np.nan)
     for i, name in enumerate(order):
         v = C.SIGMA_METAL if name.startswith("contact") else C.SIGMA[name]
         s[lab == i] = v

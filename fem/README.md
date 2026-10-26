@@ -763,6 +763,17 @@ the variant is here to bound the choice, not to be averaged with it. Adding real
 vertebrae is the way to close this, and it is the obvious next compartment to
 un-strip.
 
+Since 2026-10-26 the background variant fills the surround at 0.004 S/m:
+Khadka 2020's soft tissue and intraforaminal tissue, and Struijk's multipolar
+"surrounding layer" (Holsheimer 2002, Table 1). On the full T6-T12 anatomy an
+insulating surround leaves the aorta coupled to the vertebral column only
+through the segmental arteries and the few points where it touches a disc or
+vertebral body, and those points read 10-60x the aorta's median field. Every
+solve also gives each enclosed pocket of unlabelled elements the tissue around
+it (`elmer_backend.fill_enclosed`). These are slivers between separately
+triangulated touching surfaces, plus RADO's 1 mm channels through the
+vertebral bodies: 336 mm³ in 193,628 pockets on the ventral run.
+
 ### Handover to NEURON
 
 `fem/out/field_grid.npz` — origin, 0.25 mm spacing, shape (93, 77, 243),
