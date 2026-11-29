@@ -55,6 +55,8 @@ def write_stl(path, tri, header=b"src/extend"):
     ln = np.linalg.norm(n, axis=1, keepdims=True)
     rec["n"] = np.where(ln > 0, n / np.where(ln > 0, ln, 1), 0)
     rec["v"] = tri
+    if os.path.islink(path):          # an assembled set is symlinks: edit it, never the build the link points at
+        os.unlink(path)
     with open(path, "wb") as f:
         f.write(header[:80].ljust(80, b" "))
         f.write(struct.pack("<I", len(tri)))
@@ -115,6 +117,34 @@ def manifold_tri(M):
     mesh = M.to_mesh()
     V = np.asarray(mesh.vert_properties)[:, :3]
     return V[np.asarray(mesh.tri_verts)]
+
+
+def manifold_tri_depinched(M, eps=1e-3):
+    """Triangles of a manifold3d solid with no pinch edges once welded by
+    position. Where two sheets of the solid touch along an edge or at a point,
+    manifold3d keeps one vertex copy per sheet at the same position; welding
+    an STL merges them into a non-manifold edge. Each such copy is moved eps mm
+    (default 1 um) toward the centre of its own triangle fan."""
+    mesh = M.to_mesh()
+    V = np.array(mesh.vert_properties, dtype=np.float64)[:, :3]
+    T = np.asarray(mesh.tri_verts, dtype=np.int64)
+    # copies closer than float32 can tell apart at these coordinates (~1.5e-5 mm) count as one position
+    pairs = cKDTree(V).query_pairs(3e-5, output_type="ndarray")
+    dup = np.zeros(len(V), bool)
+    dup[pairs.ravel()] = True
+    if dup.any():
+        # move each copy toward the centre of its own triangle fan: sheets that touch
+        # along an edge or at a point lie on different sides of it, whichever way they face
+        C = np.zeros_like(V)
+        cnt = np.zeros(len(V))
+        for k in range(3):
+            np.add.at(C, T[:, k], V[T[:, (k + 1) % 3]] + V[T[:, (k + 2) % 3]])
+            np.add.at(cnt, T[:, k], 2)
+        D = C / np.maximum(cnt, 1)[:, None] - V
+        n = np.linalg.norm(D, axis=1, keepdims=True)
+        D = D / np.where(n > 0, n, 1)
+        V[dup] += eps * D[dup]
+    return V[T]
 
 
 def tube_centreline(tri, step=0.5):

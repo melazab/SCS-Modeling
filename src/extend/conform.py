@@ -32,6 +32,7 @@ import argparse
 import collections
 import json
 import os
+import re
 import time
 
 import numpy as np
@@ -56,6 +57,15 @@ END_EXTEND_MM = 0.01              # canal tissues are cut this far past their en
 
 def log(msg):
     print(msg, flush=True)
+
+
+def rss():
+    """this process's resident memory now and at its peak, for the progress log"""
+    try:
+        st = dict(l.split(":", 1) for l in open("/proc/self/status") if l.startswith(("VmRSS", "VmHWM")))
+        return "RSS %.1f GB (peak %.1f GB)" % (int(st["VmRSS"].split()[0]) / 1048576, int(st["VmHWM"].split()[0]) / 1048576)
+    except (OSError, KeyError, ValueError):
+        return "RSS ?"
 
 
 # --------------------------------------------------------------------------
@@ -84,11 +94,12 @@ def load(src, only=None):
         pipe = K.pipe_of(os.path.splitext(fn)[0])
         if not pipe or (only and pipe not in only):
             continue
-        if pipe == "sympathetic" and "sympathetic_a" in fn:
-            continue                      # trunk segments: replaced by one smooth tube per side
+        if pipe == "sympathetic" and "sympathetic_a" in fn and "sympathetic_a-trunk" not in fn:
+            continue                      # RADO's trunk segments: replaced by one smooth tube per side
         M, _ = K.load_manifold(os.path.join(src, fn))
         by[pipe].append(Body(fn, K.read_tri(os.path.join(src, fn)), M))
-    if "sympathetic" in by:
+    # a set that already has its trunk tubes (normal set: build_trunk.py, which the rami were fitted to) keeps them
+    if "sympathetic" in by and not any("sympathetic_a-trunk" in b.name for b in by["sympathetic"]):
         import chain_demo
         chain_demo.SRC = src
         for side, files in chain_demo.chain_files().items():
@@ -163,6 +174,33 @@ def crease_points(U, bodies, min_angle_deg=20.0):
     return V[np.unique(key[i[sel]])]
 
 
+def family(name):
+    """The nerve (or other structure) a body belongs to: its name without RADO's layer words, so a root's core
+    and its thin middle layer are one family and are never blended with each other."""
+    return re.sub(r"(Inside|Middle)", "", os.path.splitext(name)[0])
+
+
+def junction_points(U, bodies, pat_a, pat_b):
+    """Points on a union's edges where one face came from a body named like pat_a and the other from one named
+    like pat_b, at any angle: where RADO's ventral roots (DorsolBranch) join the spinal nerves (DorsalRoots),
+    including where their nearly coincident surfaces cross back and forth (the strips seen with dura hidden)."""
+    mesh = U.to_mesh()
+    tv = np.asarray(mesh.tri_verts).astype(np.int64)
+    V = np.asarray(mesh.vert_properties)[:, :3].astype(np.float64)
+    runs = np.asarray(mesh.run_index)
+    face_id = np.repeat(np.asarray(mesh.run_original_id), np.diff(runs) // 3)
+    side = {b.id: (1 if pat_a in b.name else 2 if pat_b in b.name else 0) for b in bodies}
+    fs = np.array([side.get(int(o), 0) for o in face_id])
+    e = np.concatenate([tv[:, [0, 1]], tv[:, [1, 2]], tv[:, [2, 0]]])
+    f = np.tile(np.arange(len(tv)), 3)
+    key = np.sort(e, axis=1)
+    order = np.lexsort(key.T[::-1])
+    key, f = key[order], f[order]
+    i = np.flatnonzero(np.all(key[1:] == key[:-1], axis=1))
+    sel = (fs[f[i]] * fs[f[i + 1]]) == 2               # one face from each side
+    return V[np.unique(key[i[sel]])]
+
+
 def crease_tiles(P, margin, tile):
     """Integer indices of the lattice tiles (cubes of side `tile`, on a global
     lattice) within `margin` of any crease point."""
@@ -218,7 +256,7 @@ def blend_tile(t):
     with marching cubes and clipped to the tile. Returns (verts, tris) or None."""
     import manifold3d as m3
     from skimage.measure import marching_cubes
-    bodies, k, h, tile, crease = _TILE_JOB
+    bodies, k, h, tile, crease, fams = _TILE_JOB
     step = int(round(tile / h))
     i0 = np.array(t) * step - 3
     lat = Lattice(i0, i0 + step + 6, h)
@@ -226,12 +264,25 @@ def blend_tile(t):
     band = k + 3 * h
     glo, ghi = pts.min(0) - band, pts.max(0) + band
     D, Dmin = None, None
-    for b in bodies:                       # fixed order: smin is not associative
+    if fams is not None:
+        # junction blend: each family (a nerve's core with its middle layer) is a plain union; the families are
+        # smooth-min'ed with each other, so the blend acts only where two different nerves meet
+        per = {}
+        for b, fam in zip(bodies, fams):
+            if np.all(b.bb[:3] <= ghi) and np.all(b.bb[3:] >= glo):
+                F = body_field(b, pts, band)
+                per[fam] = F if fam not in per else np.minimum(per[fam], F)
+        for fam in sorted(per):            # fixed order: smin is not associative
+            F = per[fam]
+            D = F if D is None else smin(D, F, k)
+        crease = np.zeros((0, 3))          # D is used as it is (no crease weighting below)
+        Dmin = D
+    for b in bodies if fams is None else ():   # fixed order: smin is not associative
         if np.all(b.bb[:3] <= ghi) and np.all(b.bb[3:] >= glo):
             F = body_field(b, pts, band)
             D = F if D is None else smin(D, F, k)
             Dmin = F if Dmin is None else np.minimum(Dmin, F)
-    if D is not None:
+    if D is not None and fams is None:
         # Blend only near creases. The smooth minimum also pushes a surface out
         # by up to k/4 wherever two same-tissue surfaces run within k of each
         # other (a root core inside its thin middle layer: +5% root volume).
@@ -262,6 +313,10 @@ def blend_tile(t):
     if P.status() != m3.Error.NoError:
         return ("error", str(P.status()))
     lo = np.array(t) * step * h
+    if fams is not None:
+        # junction mode: the patch is simplified here, before the clip, so its edges stay on the tile faces; the
+        # whole root union is never simplified with its patches in (that ran past 24 GB, 2026-11-29)
+        P = P.simplify(SIMPLIFY_MM)
     P = P ^ m3.Manifold.cube([step * h] * 3).translate(list(lo))
     if P.is_empty():
         return None
@@ -297,6 +352,8 @@ def end_regions(src, slab=END_SLAB_MM, margin=1.0, beyond=0.5, reach=8.0):
         best = np.argmax(np.bincount(inv.ravel(), weights=a[near]))
         n = key[best] / np.linalg.norm(key[best])
         P = tri[near][inv.ravel() == best].reshape(-1, 3)
+        off = P @ n                                    # faces with this normal can sit at several offsets (a step):
+        P = P[off >= off.max() - 0.05]                 # the end plane is the outermost one
         planes.append((n, float(np.median(P @ n)), P.mean(0), float(np.linalg.norm(P - P.mean(0), axis=1).max())))
     caps, pipes = [[] for _ in planes], set()
     for fn in os.listdir(src):
@@ -335,7 +392,9 @@ def past_ends(M, ends, e=END_EXTEND_MM):
     return M
 
 
-def fuse_and_blend(pipe, bodies, k, h, tile, workers, ends=()):
+def fuse_and_blend(pipe, bodies, k, h, tile, workers, ends=(), junction=None):
+    """junction = (pat_a, pat_b, kj): for a tissue fused without blending (k = 0), blend with width kj only the
+    tiles where a body named like pat_a meets one named like pat_b, family against family (see blend_tile)."""
     import multiprocessing
     import manifold3d as m3
     global _TILE_JOB
@@ -344,13 +403,23 @@ def fuse_and_blend(pipe, bodies, k, h, tile, workers, ends=()):
     U_exact = U
     t1 = time.time()
     rep = {"bodies": len(bodies), "union_volume_mm3": round(U.volume(), 2), "union_s": round(t1 - t0, 1)}
-    crease = crease_points(U, bodies) if k > 0 else np.zeros((0, 3))
-    tiles = crease_tiles(crease, 2 * k + 4 * h, tile) if k > 0 else []
+    fams, pre_simplified = None, False
+    if k > 0:
+        crease = crease_points(U, bodies)
+        tiles = crease_tiles(crease, 2 * k + 4 * h, tile)
+    elif junction:
+        pat_a, pat_b, k = junction
+        crease = junction_points(U, bodies, pat_a, pat_b)
+        tiles = crease_tiles(crease, 2 * k + 4 * h, tile) if len(crease) else []
+        fams = [family(b.name) for b in bodies]
+        rep.update({"junction_blend": "%s:%s" % (pat_a, pat_b), "junction_points": len(crease), "junction_k_mm": k})
+    else:
+        crease, tiles = np.zeros((0, 3)), []
     rep["blend_tiles"] = len(tiles)
     if tiles:
         for b in bodies:                   # build inside testers before forking (shared copy-on-write)
             b.tester()
-        _TILE_JOB = (bodies, k, h, tile, crease)
+        _TILE_JOB = (bodies, k, h, tile, crease, fams)
         res, tb = [], time.time()
         with multiprocessing.get_context("fork").Pool(workers) as pool:
             for i, r in enumerate(pool.imap(blend_tile, tiles, chunksize=2)):
@@ -360,6 +429,8 @@ def fuse_and_blend(pipe, bodies, k, h, tile, workers, ends=()):
         _TILE_JOB = None
         for b in bodies:
             b._tester = None
+        log("    %s: union %d triangles; %d patches, %d triangles; %s" % (pipe, U.num_tri(), sum(r is not None for r in res),
+            sum(len(r[1]) for r in res if r is not None and not isinstance(r[0], str)), rss()))
         errors = [r for r in res if isinstance(r, tuple) and isinstance(r[0], str)]
         if errors:
             raise RuntimeError("%s: %d blend tiles failed: %s" % (pipe, len(errors), errors[:3]))
@@ -370,13 +441,20 @@ def fuse_and_blend(pipe, bodies, k, h, tile, workers, ends=()):
         for c in cubes[1:]:
             cut = cut + c
         cut.num_tri()
+        if fams is not None:
+            U = U.simplify(SIMPLIFY_MM)    # the exact union, simplified as root always was, before the tiles go
+            pre_simplified = True
+            log("    %s: exact union simplified to %d triangles, %s" % (pipe, U.num_tri(), rss()))
         U = U - cut
-        U.num_tri()
-        for r in res:
+        log("    %s: splice: tiles cut out, %d triangles, %s" % (pipe, U.num_tri(), rss()))
+        for i, r in enumerate(res):
             if r is not None:
                 U = U + K.manifold(*r)
                 U.num_tri()
+            if (i + 1) % 25 == 0 or i + 1 == len(res):
+                log("    %s: splice: %d / %d patches in, %d triangles, %s" % (pipe, i + 1, len(res), U.num_tri(), rss()))
         U = K.drop_slivers(U)
+        log("    %s: splice done, %s" % (pipe, rss()))
         rep.update({"blend_s": round(t2 - t1, 1), "splice_s": round(time.time() - t2, 1),
                     "blended_volume_mm3": round(U.volume(), 2)})
         # At the canal's cut ends the exact union goes back in. Marching cubes
@@ -393,10 +471,14 @@ def fuse_and_blend(pipe, bodies, k, h, tile, workers, ends=()):
         if ends:
             U = K.drop_slivers(U)
             rep["end_slab_exact_mm3"] = round(restored, 3)
+        log("    %s: canal ends restored (%.3f mm3), %s" % (pipe, restored, rss()))
     # Drops the marching-cubes slivers and pinch edges and thins the 0.05 mm
     # patch triangles ~5x; no surface moves more than SIMPLIFY_MM. Done before
     # the partition, so the cut faces copy the higher-priority surfaces exactly.
-    U = U.simplify(SIMPLIFY_MM)
+    if not pre_simplified:
+        U = U.simplify(SIMPLIFY_MM)
+    log("    %s: %s %d triangles, %s" % (pipe, "simplified to" if not pre_simplified else "junction patches spliced into the simplified union:",
+                                       U.num_tri(), rss()))
     rep["components"] = len(U.decompose())
     rep["triangles"] = U.num_tri()
     return U, rep
@@ -497,9 +579,15 @@ def stage1(a, stage_dir, only):
         if pipe not in by:
             continue
         k = 0.0 if pipe in set(filter(None, a.no_blend.split(","))) else a.k
-        U, rep = fuse_and_blend(pipe, by[pipe], k, a.h, a.tile, a.workers, ends)
+        junction = None
+        for spec in filter(None, (a.junction_blend or "").split(",")):
+            jp, ja, jb = spec.split(":")
+            if jp == pipe and k == 0:
+                junction = (ja, jb, a.k)
+        U, rep = fuse_and_blend(pipe, by[pipe], k, a.h, a.tile, a.workers, ends, junction)
         rep["k_mm"] = k
         parts = group_shells(U)
+        log("    %s: %d parts, %s" % (pipe, len(parts), rss()))
         names = name_parts(pipe, parts, by[pipe])
         save_parts(path, parts, names, rep)
         log("  %-12s %s" % (pipe, rep))
@@ -509,6 +597,7 @@ def stage1(a, stage_dir, only):
 def stage2(a, stage_dir, out):
     """Each part loses whatever any higher-priority part overlapping it claims.
     Part by part, so every boolean stays small."""
+    import manifold3d as m3
     t0 = time.time()
     tissues = {}
     for pipe in K.ORDER:
@@ -525,7 +614,9 @@ def stage2(a, stage_dir, out):
     ends, end_pipes = end_regions(a.src)
     beyond = [R.trim_by_plane(list(n), off) for R, n, off in ends]
     log("  canal end planes: %d; cut %.2f mm past them, then trimmed: %s" % (len(ends), END_EXTEND_MM, sorted(end_pipes)))
-    outputs, report, higher = [], {"src": a.src, "k_mm": a.k, "h_mm": a.h, "priority": K.ORDER, "tissues": {}}, []
+    split = set(filter(None, (a.split or "").split(",")))
+    outputs, report, higher = [], {"src": a.src, "k_mm": a.k, "h_mm": a.h, "priority": K.ORDER, "tissues": {},
+                                   "min_piece_mm3": a.min_piece, "split": sorted(split)}, []
     for pipe in K.ORDER:
         if pipe not in tissues:
             continue
@@ -555,7 +646,7 @@ def stage2(a, stage_dir, out):
             # up to 16 mm long they passed the volume test: 233 in the
             # vertebrae, as streaks on the canal wall, and 126 of the dura's 128
             # pieces (2026-10-15).
-            P = drop_thin(P, MIN_PIECE_MM3, MIN_THICKNESS_MM)
+            P = drop_thin(P, a.min_piece, MIN_THICKNESS_MM)
             if P.is_empty():
                 continue
             # removes the pinch edges and degenerate triangles that cutting
@@ -563,15 +654,41 @@ def stage2(a, stage_dir, out):
             # moves no surface more than 10 nm, so shared faces stay shared
             P = P.simplify(CUT_SIMPLIFY_MM)
             # simplify can pinch sub-micron crumbs off (29 in the dura)
-            P = drop_thin(P, MIN_PIECE_MM3, MIN_THICKNESS_MM)
-            tri = K.manifold_tri(P)
-            K.write_stl(os.path.join(out, name), tri, b"src/extend/conform.py")
-            au = K.stlio.audit(*K.stlio.weld(K.read_tri(os.path.join(out, name)), tol=1e-9))
-            shells = [c.volume() for c in P.decompose()]
-            outputs.append({"file": name, "tissue": pipe, "members": members, "volume_mm3": round(P.volume(), 3),
-                            "pieces": sum(v > 0 for v in shells), "voids": sum(v < 0 for v in shells),
-                            "triangles": len(tri), "open_edges": au["boundary_edges"],
-                            "nonmanifold_edges": au["nonmanifold_edges"]})
+            P = drop_thin(P, a.min_piece, MIN_THICKNESS_MM)
+            # --split tissues: one file per piece (a root complex is cut by its DRG into the
+            # dorsal root before it and the ventral root + spinal nerve after it)
+            comps = sorted((c for c in P.decompose() if c.volume() > 0), key=lambda c: -c.volume())
+            if pipe in split and len(comps) > 1:
+                voids = [c for c in P.decompose() if c.volume() < 0]
+                files = [(name[:-4] + "_%d.STL" % (i + 1), m3.Manifold.compose([c] + voids) if i == 0 else c)
+                         for i, c in enumerate(comps)]
+            else:
+                files = [(name, P)]
+            for fname, Q in files:
+                tri = K.manifold_tri_depinched(Q)
+                # separating the sheets that touched turns whatever hung on the body only by a
+                # pinch into its own crumb and leaves micron-thin voids: drop those, fill these,
+                # and repeat (each pass can expose the next pinch) until nothing changes
+                for _ in range(4):
+                    Mc = K.manifold(*K.weld(tri, 0))
+                    if Mc.status() != m3.Error.NoError:
+                        break
+                    comps = Mc.decompose()
+                    keep = [c for c in comps
+                            if (c.volume() > 0 and c.volume() >= a.min_piece
+                                and 2 * c.volume() / max(c.surface_area(), 1e-12) >= MIN_THICKNESS_MM)
+                            or c.volume() < -0.005]            # fill only micron voids (depinch); larger cavities hold another tissue
+                    if not keep or len(keep) == len(comps):
+                        break
+                    Q = m3.Manifold.compose(keep)
+                    tri = K.manifold_tri_depinched(Q)
+                K.write_stl(os.path.join(out, fname), tri, b"src/extend/conform.py")
+                au = K.stlio.audit(*K.stlio.weld(K.read_tri(os.path.join(out, fname)), tol=1e-9))
+                shells = [c.volume() for c in Q.decompose()]
+                outputs.append({"file": fname, "tissue": pipe, "members": members, "volume_mm3": round(Q.volume(), 3),
+                                "pieces": sum(v > 0 for v in shells), "voids": sum(v < 0 for v in shells),
+                                "triangles": len(tri), "open_edges": au["boundary_edges"],
+                                "nonmanifold_edges": au["nonmanifold_edges"]})
             vol_out += P.volume()
             n_out += 1
         # this tissue's FUSED parts (before its own cut) are what lower tissues
@@ -606,8 +723,25 @@ def main():
                          "bodies are layered (core in a thin middle layer, rootlets side by side), and a "
                          "blend there adds collars and lumps and +0.7%% (k 0.1) to +3.4%% (k 0.25) root "
                          "volume in the rootlet entry zone. Use '' to blend every tissue.")
+    ap.add_argument("--junction-blend", default="",
+                    help="comma-separated TISSUE:A:B: for a tissue fused without blending, blend (width --k) "
+                         "only where a body named like A meets one named like B, one nerve against the other, "
+                         "never a nerve's own layers. Normal set: root:DorsolBranch:DorsalRoots, where RADO's "
+                         "ventral roots join the spinal nerves (jagged rims and strips there otherwise)")
     ap.add_argument("--stage", choices=["1", "2", "both"], default="both")
+    ap.add_argument("--min-piece", type=float, default=MIN_PIECE_MM3, help="drop loose pieces under this volume, mm3")
+    ap.add_argument("--split", default=None, help="comma-separated tissues written one file per piece")
+    ap.add_argument("--priority", default=None,
+                    help="comma-separated tissue order for the partition, first wins (default: the FEM's, "
+                         "fem/scripts/config.py ANATOMY_CLASS). The normal set puts sympathetic before blood, "
+                         "so vessels give way where RADO runs them through the trunk. With no overlaps left, "
+                         "the FEM's own order no longer matters for the result.")
     a = ap.parse_args()
+    if a.priority:
+        order = a.priority.split(",")
+        if sorted(order) != sorted(K.ORDER):
+            raise SystemExit("--priority must reorder exactly %s" % K.ORDER)
+        K.ORDER[:] = order
     only = set(a.only.split(",")) if a.only else None
     out = a.out or a.src.rstrip("/") + "_conformal" + ("" if a.k == 0.25 else "_k%g" % a.k)
     stage_dir = os.path.join(out, "stage1")
