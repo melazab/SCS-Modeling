@@ -82,6 +82,9 @@ NBF_RADO-SCS_*.FCStd
 # Not a lead variant: the fused T6-T12 anatomy the FEM meshes (2026-10-16),
 # anatomy only, with hand-made grouping and labels a headless run cannot rebuild.
 !NBF_RADO-SCS_extended.FCStd
+# Not a lead variant either: the normal T6-T11 anatomy (src/extend/build_normal_set.sh), conformal, anatomy
+# only, as src/extend/load_conformal.FCMacro loads it (2026-11-29, v16e).
+!NBF_RADO-SCS_normal.FCStd
 
 # The poster itself lives in Box; poster.pptx is a symlink to it and would be a
 # dangling link in any clone. Review copies and exports are one-offs.

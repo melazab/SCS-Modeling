@@ -42,6 +42,7 @@ def main():
     for pipe, label in GROUPS.items():
         groups[pipe] = doc.addObject("App::DocumentObjectGroup", "G_" + pipe)
         groups[pipe].Label = label
+    tissue_ref, unmatched = {}, []
     for o in report["outputs"]:
         # no fixDegenerations: it deletes facets (256 on the epidural body), so
         # the preview would no longer be the file
@@ -65,13 +66,43 @@ def main():
         obj.Label2 = "%s, %.1f mm3, %d triangles; %s" % (o["file"], o["volume_mm3"], o["triangles"],
                                                          ", ".join(members)[:300])
         groups[o["tissue"]].addObject(obj)
+        obj.ViewObject.CreaseAngle = 35.0          # smooth shading; real edges (cut faces) stay sharp
         if src is not None:
             vo, rv = obj.ViewObject, src.ViewObject
             vo.ShapeAppearance = rv.ShapeAppearance
             vo.Transparency = rv.Transparency
             vo.DisplayMode = rv.DisplayMode
             vo.Lighting = rv.Lighting
+            tissue_ref.setdefault(o["tissue"], rv)
+        else:
+            unmatched.append((obj, o["tissue"]))
+    # bodies the template does not name (new white-matter piece, spec roots, ...) look like their tissue
+    for obj, tissue in unmatched:
+        rv = tissue_ref.get(tissue)
+        if rv is not None:
+            vo = obj.ViewObject
+            vo.ShapeAppearance = rv.ShapeAppearance
+            vo.Transparency = rv.Transparency
+            vo.DisplayMode = rv.DisplayMode
+            vo.Lighting = rv.Lighting
+    # the model's own level names (label_set.py): the template labels RADO's vertebrae by another convention
+    lp = os.path.join(SRC, "labels.json")
+    if os.path.exists(lp):
+        labels = json.load(open(lp))
+        targets = [(obj, labels[obj.Label2.split(",", 1)[0]]) for obj in doc.Objects
+                   if obj.TypeId == "Mesh::Feature" and obj.Label2.split(",", 1)[0] in labels]
+        for obj, _ in targets:                   # free the template's names first: FreeCAD renumbers a clashing label
+            obj.Label = "relabel_" + obj.Name    # (the template calls V1-2 "Vertebra T12", V1-3 "Vertebra T11", ...)
+        for obj, lab in targets:
+            obj.Label = lab
     doc.recompute()
+    # vertebra labels in the 3D view, in the "Labels" group (src/freecad/add_vertebra_labels.py)
+    try:
+        g = {"__name__": "add_vertebra_labels"}
+        exec(open(os.path.join(ROOT, "src/freecad/add_vertebra_labels.py")).read(), g)
+        g["main"](doc)
+    except SystemExit as e:
+        App.Console.PrintWarning("vertebra labels skipped: %s\n" % e)
     App.Console.PrintMessage("loaded %d bodies from %s into %s\n" % (len(report["outputs"]), SRC, DOC))
 
 
