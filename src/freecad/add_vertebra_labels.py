@@ -3,7 +3,7 @@
 Run it from the FreeCAD GUI with the anatomy document active: Macro > Macros...,
 or in the Python console
 
-    exec(open('/home/mohamed/Projects/SCS-Modeling/src/freecad/add_vertebra_labels.py').read())
+    exec(open('<repo>/src/freecad/add_vertebra_labels.py').read())
 
 Each label is a Draft Label: an annotation with a leader line and no shape,
 drawn facing the camera. It is only for looking at. The Mesh Generator and the

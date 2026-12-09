@@ -82,6 +82,10 @@ NBF_RADO-SCS_*.FCStd
 # Not a lead variant: the fused T6-T12 anatomy the FEM meshes (2026-10-16),
 # anatomy only, with hand-made grouping and labels a headless run cannot rebuild.
 !NBF_RADO-SCS_extended.FCStd
+# Not a lead variant either: the model itself. The normal T6-T11 anatomy (src/extend/build_normal_set.sh),
+# conformal, in an "Anatomy" group, with the level labels and the fibres (dorsal column, LST, dorsal and
+# ventral roots; display polylines, the full-resolution points are in data/fibers/). No leads, mesh or field.
+!NBF_RADO-SCS_model.FCStd
 
 # The poster itself lives in Box; poster.pptx is a symlink to it and would be a
 # dangling link in any clone. Review copies and exports are one-offs.
@@ -93,3 +97,17 @@ poster_backups/
 # Saved HPC node-availability page; a snapshot, not a source file.
 hpc_cluster_resource_info.html
 AGENTS_log_archive_*.md
+
+# Journal PDFs other than the RADO paper stay out of this public repo (they live in Box).
+docs/*.paper
+# Local agent-tool configuration.
+opencode.json
+# Study outputs that are regenerated, not source: field arrays sampled for figures
+# (6-12 MB each), audit renders and logs, layer-by-layer review renders. The scripts
+# that make them, and the final figures in studies/*/figures/, are tracked.
+studies/*/views/
+studies/normal_spine/quality/*.png
+studies/normal_spine/quality/*.json
+studies/normal_spine/quality/*.log
+studies/normal_spine/quality/*.npz
+studies/normal_spine/layers/

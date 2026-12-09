@@ -111,6 +111,7 @@ def main():
         v_min=float(result["V"].min()), v_max=float(result["V"].max()),
         fibres=json.loads(str(result.get("fibre_info", "{}"))),
         dropped_islands=json.loads(str(result.get("dropped_islands", "{}"))),
+        filled_pockets=json.loads(str(result.get("filled_pockets", "{}"))),
     )
     print("SOLVE_JSON " + json.dumps(report))
 

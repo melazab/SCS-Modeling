@@ -1,0 +1,198 @@
+# Anatomy spec for the normal T6-T11 model: every number the geometry is built
+# from, where it comes from, and why that source wins.
+#
+# The merge rule (2026-11-24):
+#   sizes and positions     -> measurements in living people (PAM50 MRI, patient MRI)
+#   internal shape           -> histology and the textbook (features MRI cannot resolve)
+#   assembly + RADO-only parts -> RADO (vertebra detail, vessels, sympathetic chain, DRG, fat),
+#                                 refit to the textbook column
+#   ties inside a kind        -> direct per-person measurement over a template boundary;
+#                                in vivo over fixed tissue for size
+# Levels: vertebrae use the paper's naming (Khadka 2020: RADO's vertebrae are T9-T11).
+# Spinal segments are a second ruler, mapped to vertebrae by PAM50's spinal levels.
+#
+# status: decided (date) | provisional (open question) | measured (from data, rerunnable)
+# Rendered for reading by src/extend/render_spec.py -> studies/normal_spine/anatomy_spec.md
+
+[meta]
+title = "Normal thoracic spine T6-T11 (RADO-SCS extended)"
+version = 1
+date = "2026-11-24"
+builders = ["src/extend/normal_spine.py (column)", "src/extend/cord_section.py + build_canal.py (cord, canal)",
+            "src/extend/conform.py (partition)", "src/extend/audit_set.py (acceptance)"]
+
+[sources]
+cramer = "Cramer GD, Darby SA. Clinical Anatomy of the Spine, Spinal Cord, and ANS, 3rd ed. Elsevier/Mosby, 2014 (book page numbers)"
+nolte = "Nolte J. The Human Brain, 5th ed. Mosby, 2002: myelin-stained sections reproduced as Cramer Fig. 9-6"
+pam50 = "De Leener B, et al. PAM50: unbiased multimodal template of the brainstem and spinal cord. NeuroImage 2018;165:170-179 (SCT 7.3 data); spinal levels from Frostell 2016 / Cadotte 2015"
+busscher = "Busscher I, et al. Comparative anatomical dimensions of the complete human and porcine spine. Eur Spine J 2010;19:1104-1114, Table 3 (6 male cadavers, 72 y, CT)"
+singh = "Singh R, et al. Morphometric measurements of cadaveric thoracic spine in Indian population. 2011 (vertebral body widths)"
+hines = "Patient MRI dorsal CSF (SCS candidates), recorded 2026-11-23; probably Hines et al., Thoracic canal morphology on preoperative MRI in SCS patients, Pain Pract 2024 -- values to be checked against the full text"
+holsheimer = "Holsheimer J, et al. MR assessment of the normal position of the spinal cord in the spinal canal. AJNR 1994;15:951-959 (dorsal CSF 4.0-8.5 mm at T5-T6)"
+rado = "Khadka N, et al. Realistic anatomically detailed open-source spinal cord stimulation (RADO-SCS) model. J Neural Eng 2020;17:026033"
+
+# ------------------------------------------------------------------ levels
+[levels]
+model_vertebrae = { value = ["T6", "T7", "T8", "T9", "T10", "T11"], status = "decided (2026-11-23)" }
+naming = { value = "paper: RADO's vertebrae are T9-T11; its disc filenames are one level low", source = "rado", status = "decided (2026-11-23)" }
+
+[levels.segment_map]
+value = "PAM50_spinal_levels centres in vertebral position (data/pam50_profile.json)"
+source = "pam50"
+rule = "in vivo over the textbook's rule of thumb (p. 70)"
+status = "measured"
+note = "mid-T8 vertebra holds segment T9; the model spans segments T7 (T6 vertebra) to L1-L2 (T11 vertebra)"
+
+# ------------------------------------------------------------------ column (built by normal_spine.py)
+[column]
+kyphosis_T2_T12_deg = { value = 25.0, range = [10, 40], source = "cramer", ref = "p. 211", status = "decided (2026-11-23)" }
+wedge_profile = { value = "triangular, peak at T7, sum over T2-T12 = kyphosis; T6..T11 = 3.23, 3.82, 3.27, 2.73, 2.18, 1.64 deg", source = "cramer", ref = "p. 211-212 (peaks at T7, none > 5 deg)", status = "decided" }
+discs = { value = "parallel front to back; the bodies make the curve", source = "cramer", ref = "p. 17, 233", status = "decided" }
+body_width_mm = { source = "singh", status = "decided", anchor = "T10", T6 = 24.69, T7 = 25.85, T8 = 26.65, T9 = 27.39, T10 = 29.07, T11 = 32.07, T12 = 34.31 }
+shape = { value = "RADO's vertebrae and discs, mapped exactly (straighten, re-slab, re-bend)", source = "rado", status = "decided" }
+top_end = { value = "drop the T5 nerve unit (__up3 small bodies cut by the top plane); keep every other small body whole", status = "decided (2026-11-24)" }
+
+[column.heights]
+value = "VBHa, VBHc, VBHp per vertebra and the disc height below it (mm)"
+source = "busscher"
+ref = "Table 3"
+status = "decided"
+T6 = [19.1, 18.1, 21.7, 5.3]
+T7 = [19.8, 19.3, 22.4, 5.2]
+T8 = [20.1, 19.8, 22.7, 4.9]
+T9 = [21.4, 21.3, 23.7, 4.8]
+T10 = [23.3, 22.2, 25.3, 5.9]
+T11 = [24.2, 24.2, 27.1, 6.1]
+T12 = [25.6, 25.5, 28.5, 9.3]
+T5_T6_disc = 5.3
+
+[column.soft_tissue_map]
+value = "smooth version of the column map for roots, vessels, DRG, sympathetic chain (no disc/body height alternation)"
+status = "decided (2026-11-24)"
+reason = "the exact map bends small bodies up to 1.6 mm (vessels) and 1.2 mm (roots)"
+
+# ------------------------------------------------------------------ cord
+[cord.size]
+value = "PAM50 mean cord outline per vertebral level: width and depth from the level's mean contour, linear between level centres"
+source = "pam50"
+rule = "in vivo size; agrees with the histology (T10: 8.3 x 6.5 mm) within 0.5 mm, unlike Kameyama's 7.4 x 5.0 mm (p. 86, fixed cadavers) and RADO's 8.2 x 4.9 mm"
+status = "provisional (in vivo vs Kameyama)"
+pam50_area_mm2 = { T6 = 34.0, T7 = 34.8, T8 = 35.8, T9 = 37.0, T10 = 37.5, T11 = 37.2 }
+
+[cord.shape]
+value = "outline and gray matter traced from Cramer & Darby's line drawing of the T6 segment (left half, mirrored), scaled to the level's PAM50 width and depth; the gray slimmed or filled about its own midlines to the level's gray fraction (commissure and dorsal horn heads keep their drawn width), the ventral fissure cut at the spec's width to the drawn depth"
+source = "textbook"
+template = "cord_template_t6.json"
+ref = "Cramer & Darby 2014, Fig. 9-4 (segment T6, p. 350); thoracic segments look alike (Table 3-2), the lumbar enlargement comes from the larger gray fraction"
+data = "data/cord_template_t6.json (src/extend/textbook_shapes.py)"
+rule = "shape from the textbook drawing, size from in-vivo data; no rules stacked on segmented photographs"
+status = "decided (2026-11-26: the Fig. 9-6 histology blend gave thin horn traces, steps and lumpy outlines)"
+previous = { source = "nolte", data = "data/histology_shapes.json", use = ["T10", "L2"], note = "Fig. 9-6 histology blend with a capsule pushing each horn tip to the pia (replaced 2026-11-26)" }
+
+[cord.ventral_fissure]
+depth = { value = "histology fraction of the depth, blended by segment (~0.34)", source = "nolte", ref = "Fig. 9-6; Cramer p. 69 gives ~3 mm", status = "measured" }
+width_mm = { value = 0.30, source = "modeling choice", rule = "histology ~0.1-0.15 mm; widened so the mesh can see it", status = "provisional" }
+white_matter_around_mm = { value = 0.20, source = "nolte", rule = "anterior white commissure between the fissure and the gray commissure", status = "provisional" }
+contents = { value = "CSF (pia and the sulcal arteries not modeled separately)", status = "provisional" }
+
+[cord.lissauer_cap_mm]
+value = 0.0
+source = "cramer + nolte"
+ref = "Fig. 9-16 (C8, L2: the dorsal horn opens onto the dorsolateral surface where the dorsal root enters; Lissauer's tract is the tip zone the entering fibers cross), Fig. 9-6 (the pale horn streak reaches the surface on 3 of 4 sides), Fig. 3-14"
+rule = "the dorsal horn reaches the pia under the dorsal rootlets; Lissauer's tract is not modeled as a separate white cap"
+status = "decided (2026-11-24: the gray matter extends to the back of the cord where the dorsal roots come in)"
+was = "0.30 mm white cap (2026-11-24 first build)"
+
+[cord.dorsal_horn]
+rule = "each dorsal horn reaches the dorsolateral sulcus, where the dorsal rootlets enter, under Lissauer's cap; horns that stop short are extended along the surface normal"
+ref = "Cramer Fig. 3-14 (T6 segment), Fig. 9-4, Fig. 9-6, Fig. 9-7"
+tip_radius_mm = { value = 0.12, source = "nolte", rule = "width of the substantia gelatinosa streak near the tip in Fig. 9-6", status = "provisional" }
+surface_overlap_mm = { value = 0.15, source = "modeling choice", rule = "the horn is built 0.15 mm past the pia and cut back by the cord surface, so the cut crosses it cleanly and stays continuous after smoothing along the cord", status = "decided" }
+smoothing_along_cord_mm = { value = 1.5, source = "modeling choice", rule = "the gray contours and rootlet lines are smoothed along the cord (Gaussian sigma): placed section by section on a 0.02 mm grid, the horn tips zigzagged", status = "decided" }
+status = "decided (2026-11-24: dorsal horn meets the dorsal roots at the surface)"
+white_matter_pieces = "with both horns at the surface the dorsal funiculus is its own white-matter body (bounded by the horns and the gray commissure)"
+
+[cord.ventral_exit]
+rule = "ventral rootlets leave the cord where the ventral horn's lateral (motor) column points at the surface: the surface point along the outward normal from the horn's most ventrolateral gray (direction 45 deg below the lateral axis)"
+ref = "Cramer Fig. 3-2 (the ventral root leaves the cord opposite the ventral horn); Fig. 9-6 (the ventral horn itself stays ~0.5-1 mm under the surface)"
+status = "decided (2026-11-24: roots must interface with their horns, Fig. 3-2)"
+
+[cord.gray_matter]
+lateral_horn = { value = "as in the histology (T1-L2/3 segments)", ref = "Cramer p. 348, 354", status = "measured" }
+clarkes_nucleus = { value = "part of the gray matter where the histology shows it (C8-L3, best T10-L2)", ref = "Cramer p. 354", status = "measured" }
+fraction = { value = "PAM50's gray fraction per vertebral level (T6 0.209, T7 0.187, T8 0.177, T9 0.182, T10 0.188, T11 0.265, T12 0.373)", source = "pam50", rule = "the textbook drawing's gray is 22% (schematic); the Fig. 9-6 histology segmentation gave 7-13% but misses the pale substantia gelatinosa of myelin stains (T5's 7% is plainly low); PAM50's in-vivo 17-21% sits between; 13% slimmed the drawing's ventral horns into spikes", status = "provisional (2026-11-26)" }
+min_white_mm = { value = 0.30, rule = "no gray within 0.30 mm of the surface except at the dorsal horn tips, which reach it", status = "provisional" }
+
+# ------------------------------------------------------------------ canal
+[canal.dorsal_csf]
+# [vertebra, fraction of that vertebra (0 = its lower disc), mm]; linear between, end slopes extrapolated
+points = [["T8", 0.0, 3.35], ["T10", 0.0, 2.83]]
+source = "hines"
+rule = "dorsal CSF is the geometry SCS thresholds depend on most; a per-patient mean in SCS candidates wins over PAM50's template boundary (4.0-5.0 mm at T6-T10, likely widened by averaging) -- Holsheimer 1994 (4.0-8.5 mm at T5-T6) sides with PAM50 at mid-thoracic levels"
+alternative = "PAM50: T6 5.0, T7 4.5, T8 4.5, T9 4.0, T10 4.0, T11 3.5 mm"
+status = "provisional (citation to verify)"
+
+[canal.ventral_csf]
+source = "pam50"
+min_mm = { value = 1.0, status = "provisional", rule = "PAM50's ventral CSF does not fit RADO's bony canal (2.8-3.4 mm from the cord's front to the backs of the bodies and discs): it is reduced to the room left after the dura and the 1.7 mm ventral epidural, never below this; then the ventral epidural thins. The canal no longer cuts the bodies and discs (it scooped the disc backs)" }
+value = "PAM50 per level (T6 1.5, T7-T8 2.5, T9-T10 3.0, T11 4.5 mm on the voxel grid; sub-voxel from the mean contours)"
+status = "provisional"
+
+[canal.sac]
+value = "PAM50's mean dural-sac outline per level, its width kept, stretched front and back to the CSF values above"
+source = "pam50"
+rule = "in vivo; the cord and the sac come from the same subjects, so they fit each other"
+status = "provisional"
+
+[canal.dura_thickness_mm]
+value = 0.48
+source = "rado"
+status = "decided (unchanged)"
+
+[canal.epidural]
+dorsal_mm = { value = 2.28, source = "rado", rule = "RADO's midline value; the dorsal lead corridor" }
+ventral_mm = { value = 1.70, source = "rado", rule = "RADO's midline value; a 1.3 mm ventral lead needs it" }
+ventral_bone_gives_way = { value = true, rule = "the ventral epidural keeps its full thickness in front of the dura everywhere; where the backs of the vertebral bodies and discs are closer, the bony canal gives way (the partition carves them). The CSF and dura are not changed for it: room for a 1.32 mm ventral lead 3.5 mm off the midline (the three-lead runs)", status = "decided (2026-11-29)" }
+blend = "dorsal to ventral as (1 + sin theta)/2 around the sides; RADO's own epidural outline kept wherever it is wider"
+canal_growth = "the bony canal gives way where the sac needs room (epidural has priority over bone)"
+status = "decided (2026-10-16: enlarge the canal for PAM50's sac)"
+textbook_note = "Cramer p. 46 gives 4-6 mm front and back (whole spine); infeasible here, not used"
+
+# ------------------------------------------------------------------ roots
+[roots]
+rootlet_attachment = { value = "dorsal rootlets along the dorsolateral sulcus, ventral rootlets along the ventrolateral sulcus, spread over each segment's length", source = "cramer", ref = "p. 69; Fig. 9-7", status = "decided" }
+rootlets_end_at_surface = { value = "rootlet tissue ends at the pia; inside the cord the fibers are fibers (NEURON), not root tissue", source = "cramer", ref = "Fig. 9-7, p. 357-358 (large fibers enter medial to Lissauer's tract into the dorsal column)", status = "decided", was = "RADO's rootlets run up to 4.4 mm into the cord (median 68% of each rootlet inside)" }
+obliquity = { value = "each root runs from its segment (PAM50 spinal levels) down to its foramen (RADO, mapped)", source = "pam50 + rado", ref = "Cramer p. 70", status = "decided" }
+foramen_part = { value = "RADO's DRG, sleeves and spinal nerve, smooth-mapped", source = "rado", status = "decided" }
+one_body_per_root = { value = "dorsal and ventral root of each side and level: one closed body each, sleeve continuous with the dural sac", status = "decided" }
+
+# ------------------------------------------------------------------ other tissues
+[sympathetic]
+trunk = { value = "one smooth tube per side through RADO's ganglia (chain_demo.trunk_path)", source = "rado", status = "decided" }
+crossings = { value = "the trunk stays whole where vessels cross it: the vessel gives way", rule = "in the body the intercostal vessels pass behind the trunk; RADO's run through it", status = "decided (2026-11-23: chain must be connected)" }
+rami = { value = "RADO's rami communicantes, cut at the nerve and continued along their own course through its dural sheath to the root tissue (fit_rami.py); nothing past the root", source = "cramer", ref = "p. 243-244, Figs. 6-11, 6-12: the white ramus leaves the ventral ramus close to its origin, gray rami course to the ventral rami", status = "decided (2026-11-27: no tabs through the nerve; 2026-11-29: rami must touch the roots)" }
+
+[nerve_ends]
+lateral = { value = "each spinal nerve's lateral end cut flat, core, middle layer and cover in one plane (trim_ends.py)", status = "decided (2026-11-28: covers must not obstruct the nerve end)" }
+junctions = { value = "a ventral root ends where it joins its spinal nerve (inside that nerve's root tissue or dural cover): a junction, left whole, never cut", source = "rado", status = "decided (2026-11-29: the v16c cuts there left gaps in the meninges)" }
+
+[vessels]
+value = "none: no vasculature in the model; each vessel's space is the tissue it ran through (assemble_set.py VESSELS = False)"
+source = "modeling decision, 2026-11-29"
+status = "decided (after v16b; RADO's vessels, smooth-mapped, through v16)"
+
+[bone]
+vertebrae = { value = "RADO's, exactly mapped; open edges closed; RADO's two 1 mm channels through each body filled (no vessel runs in them)", status = "decided" }
+discs = { value = "RADO's, exactly mapped; midline seams closed", status = "decided" }
+
+# ------------------------------------------------------------------ acceptance (src/extend/audit_set.py)
+[acceptance]
+closed = "every body watertight: 0 open edges"
+manifold = "0 non-manifold (pinch) edges"
+one_piece = "one connected piece per structure (a vessel cut by the sympathetic trunk is reported, not hidden)"
+no_overlap = "0 mm^3 shared by two tissues"
+pockets_mm3 = 1.0
+min_piece_mm3 = 0.1
+min_mean_thickness_mm = 0.05
+interfaces = "neighboring canal tissues share their surfaces exactly (same vertices)"
+review = "inspected in FreeCAD before any meshing"

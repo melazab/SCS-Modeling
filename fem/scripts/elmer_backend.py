@@ -136,6 +136,64 @@ def drop_islands(nodes, tets, labels, order):
     return keep, report
 
 
+# Unlabelled elements that the anatomy encloses take the tissue around them.
+# classify_tets labels an element by the body containing its centroid. Where two
+# bodies meet on separately triangulated surfaces (grey matter and the white
+# matter's cavity, white matter and CSF, dura and epidural fat), thin slivers
+# between their facets lie in neither. RADO's vertebral bodies also have 1 mm
+# channels that the discs cap. Left unlabelled, these are insulating holes
+# inside the anatomy, or surrounding tissue when the background is included.
+# Measured 2026-10-26 on the T6-T12 ventral run: 193,628 pockets, 336 mm3, with
+# 0.27% of the white matter next to one, and one NEURON compartment lost in
+# one. Background that reaches the mesh box is outside the anatomy and stays.
+def fill_enclosed(nodes, tets, labels, order, threads=1):
+    """(labels, report): every face-connected pocket of unlabelled elements
+    that never reaches the mesh boundary takes the commonest label across its
+    faces. Contacts do not vote, so no pocket becomes metal; a pocket with no
+    other neighbour stays unlabelled."""
+    background = np.flatnonzero(labels < 0)
+    report = dict(pockets=0, tets=0, mm3=0.0, by_tissue={}, left_unlabelled_tets=0)
+    if background.size == 0:
+        return labels, report
+    nbr = face_neighbours(tets, threads)[background]
+    where = np.full(len(tets), -1, dtype=np.int64)
+    where[background] = np.arange(len(background))
+    other = np.where(nbr >= 0, where[np.maximum(nbr, 0)], -1)     # position among background, -1 if none
+    del where
+    row, col = np.nonzero(other >= 0)
+    graph = sp.csr_matrix((np.ones(len(row), bool), (row, other[row, col])),
+                          shape=(len(background), len(background)))
+    del row, col
+    _, pocket = connected_components(graph, directed=False)
+    del graph
+    outside = np.zeros(int(pocket.max()) + 1, bool)
+    outside[pocket[(nbr < 0).any(axis=1)]] = True                  # a face on the mesh boundary
+    inside = np.flatnonzero(~outside[pocket])
+    if inside.size == 0:
+        return labels, report
+    face_tet, face_bg = nbr[inside], other[inside]
+    r, c = np.nonzero((face_tet >= 0) & (face_bg < 0))             # faces shared with labelled elements
+    vote, voter = labels[face_tet[r, c]].astype(np.int64), pocket[inside][r]
+    contacts = [i for i, name in enumerate(order) if name.startswith('contact')]
+    keep = ~np.isin(vote, contacts)
+    key, count = np.unique(voter[keep] * len(order) + vote[keep], return_counts=True)
+    who, what = key // len(order), key % len(order)
+    first = np.lexsort((-count, who))
+    first = first[np.r_[True, who[first][1:] != who[first][:-1]]]
+    fill = np.full(len(outside), -1, dtype=np.int64)
+    fill[who[first]] = what[first]
+    new = fill[pocket[inside]]
+    labels = labels.copy()
+    labels[background[inside]] = new
+    filled = background[inside][new >= 0]
+    vol = _volumes(nodes, tets[filled])
+    report.update(pockets=int(len(np.unique(pocket[inside][new >= 0]))), tets=int(len(filled)),
+                  mm3=float('%.4g' % vol.sum()), left_unlabelled_tets=int((new < 0).sum()),
+                  by_tissue={order[k]: float('%.4g' % vol[new[new >= 0] == k].sum())
+                             for k in np.unique(new[new >= 0])})
+    return labels, report
+
+
 def write_mesh(directory, nodes, tets, labels, order, pin=None, nbr=None, fibre_bin=None, tags=None):
     """Write native Elmer mesh in SI units; return normalized nodal return."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -292,6 +350,21 @@ def read_potential(results, nodes, tree=None, workers=1):
     return values
 
 
+def accepted(rel, reaction):
+    from assign_and_solve import ACCEPTED_RESIDUAL
+    return bool(np.isfinite(rel) and rel <= ACCEPTED_RESIDUAL and abs(reaction) <= 1e-6)
+
+
+def finished(case, text):
+    """An earlier Elmer run of exactly this case.sif ran to the end."""
+    try:
+        return ((case / 'case.sif').read_text() == text
+                and 'ALL DONE' in (case / 'solver.log').read_text(errors='replace')
+                and any((case / 'results').glob('*.vtu')))
+    except OSError:
+        return False
+
+
 def solve_prepared(nodes, tets, labels, sigma, order, contact_ids, directory, resources,
                    progress=lambda p: None, nbr=None, fibre=None):
     """Solve a classified mesh; independently verify every unit-current field.
@@ -341,34 +414,54 @@ def solve_prepared(nodes, tets, labels, sigma, order, contact_ids, directory, re
         rhs = source - ret
         case = directory / ('contact%d' % contact)
         case.mkdir(exist_ok=True)
-        # Each solve gets fresh results; a failed rerun cannot import old VTUs.
         results = case / 'results'
-        if results.exists():
-            shutil.rmtree(results)
-        results.mkdir()
-        link = case / 'mesh'
-        if not link.exists():
-            link.symlink_to(directory.resolve() / 'mesh', target_is_directory=True)
-        (case / 'case.sif').write_text(sif(order, labels, sigma, contact, source_vol, area, pin, fibre, tags))
-        resources.mark('Elmer contact %d' % contact)
-        command = [ELMER_BIN / 'ElmerSolver_mpi', 'case.sif']
-        if resources.cpus > 1:
-            command = [mpi, '-np', str(resources.cpus)] + command
-        run(command, case, case / 'solver.log')
+        text = sif(order, labels, sigma, contact, source_vol, area, pin, fibre, tags)
+        if tree is None:
+            tree = cKDTree(nodes * 1e-3)
+
+        def check():
+            v = read_potential(results, nodes, tree, resources.cpus)
+            v -= v[pin]
+            residual = action(nodes, tets, sigma, v, fibre=fibre) - rhs
+            rel = float(np.linalg.norm(residual[free]) / max(np.linalg.norm(rhs[free]), 1e-300))
+            return v, rel, float(residual[pin])
+
+        checked = None
+        if finished(case, text):
+            # A job killed at its walltime loses only the contact it was on: an
+            # earlier job's finished solve of this exact case is read back and
+            # has to pass the same independent check as a fresh solve.
+            resources.mark('verify contact %d (solved by an earlier job)' % contact)
+            try:
+                checked = check()
+            except RuntimeError as error:
+                print('Contact %d: earlier result unreadable (%s)' % (contact, error), flush=True)
+            if checked and not accepted(*checked[1:]):
+                print('Contact %d: earlier result fails the check (%.3e)' % (contact, checked[1]), flush=True)
+                checked = None
+        if checked is None:
+            # Each solve gets fresh results; a failed rerun cannot import old VTUs.
+            if results.exists():
+                shutil.rmtree(results)
+            results.mkdir()
+            link = case / 'mesh'
+            if not link.exists():
+                link.symlink_to(directory.resolve() / 'mesh', target_is_directory=True)
+            (case / 'case.sif').write_text(text)
+            resources.mark('Elmer contact %d' % contact)
+            command = [ELMER_BIN / 'ElmerSolver_mpi', 'case.sif']
+            if resources.cpus > 1:
+                command = [mpi, '-np', str(resources.cpus)] + command
+            run(command, case, case / 'solver.log')
+            resources.mark('verify contact %d' % contact)
+            checked = check()
+        v, rel, reaction = checked
         version = version or next((line.split('Version:', 1)[1].strip() for line
                                    in (case / 'solver.log').read_text(errors='replace').splitlines()
                                    if 'MAIN: Version:' in line), 'unknown')
-        resources.mark('verify contact %d' % contact)
-        if tree is None:
-            tree = cKDTree(nodes * 1e-3)
-        v = read_potential(results, nodes, tree, resources.cpus)
-        v -= v[pin]
-        residual = action(nodes, tets, sigma, v, fibre=fibre) - rhs
-        rel = float(np.linalg.norm(residual[free]) / max(np.linalg.norm(rhs[free]), 1e-300))
-        reaction = float(residual[pin])
         print('Contact %d: independently checked relative residual %.3e, pin reaction %.3e A' %
               (contact, rel, reaction), flush=True)
-        if not np.isfinite(rel) or rel > ACCEPTED_RESIDUAL or abs(reaction) > 1e-6:
+        if not accepted(rel, reaction):
             raise RuntimeError('Elmer contact %d failed independent residual/current checks; no solution published' % contact)
         phi[pos] = v
         residuals.append(rel); reactions.append(reaction)
@@ -397,6 +490,9 @@ def solve(nodes, tets, contact_stl, insulator_stl, include_background, directory
     resources.mark('classification')
     lab = classify_tets(nodes, tets, contact_stl=contact_stl, insulator_stl=insulator_stl, order=order,
                         workers=resources.cpus)
+    lab, filled = fill_enclosed(nodes, tets, lab, order, resources.cpus)
+    print('Filled %d enclosed unlabelled tetrahedra (%.2f mm3, %d pockets) from the tissue around them: %s'
+          % (filled['tets'], filled['mm3'], filled['pockets'], filled['by_tissue']), flush=True)
     keep = np.ones(len(tets), bool) if include_background else lab >= 0
     active_tets, active_lab = tets[keep], lab[keep]
     joined, islands = drop_islands(nodes, active_tets, active_lab, order)
@@ -429,4 +525,5 @@ def solve(nodes, tets, contact_stl, insulator_stl, include_background, directory
     import json
     result['fibre_info'] = json.dumps(fibre_info)
     result['dropped_islands'] = json.dumps(islands)
+    result['filled_pockets'] = json.dumps(filled)
     return result
