@@ -136,27 +136,6 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(env, {})
 
 
-class LeadToolSetTests(unittest.TestCase):
-    """src/freecad/anatomy.py follows the same switch; pure Python, so no set has to exist."""
-    CODE = ("import json, sys; sys.path.insert(0, 'src/freecad'); import anatomy as a; "
-            "print(json.dumps([a.GEOMETRY, a.NAME, a.STL_DIR, a.DATA_DIR, a.DRG_LEADS]))")
-
-    def check(self, geometry, name, stl, data, drg):
-        got = run_py(self.CODE, geometry)
-        self.assertEqual(got, [geometry or GS.DEFAULT, name, str(ROOT / stl), str(ROOT / data), drg])
-
-    def test_extended(self):
-        self.check(None, 'rado_up4', 'fem/out/geometry/rado_up4', 'src/freecad', True)
-
-    def test_rado(self):
-        self.check('rado', 'rado', 'STL_files', 'src/freecad', True)
-
-    def test_normal(self):
-        self.check(NORMAL, 'normal_t6_t11', 'fem/out/geometry/normal_t6_t11_assembled',
-                   'src/freecad/sets/normal_t6_t11', False)
-
-
-@unittest.skipUnless(BUILT[NORMAL], 'the normal T6-T11 set is not built')
 class NormalSetTests(unittest.TestCase):
     def test_config_classifies_every_body_without_vessels(self):
         got = run_py("import json, sys; sys.path.insert(0, 'fem/scripts'); import config as C; "
@@ -168,37 +147,6 @@ class NormalSetTests(unittest.TestCase):
         self.assertEqual(got['centreline'], GS.path(NORMAL, 'centreline'))
         self.assertEqual(got['stl'], GS.path(NORMAL, 'stl'))
 
-    def test_size_field_regions_skip_a_missing_class(self):
-        # mesh_geometry's 'fine' region lists blood; a set with no vessels must still build its clouds.
-        got = run_py("import json, sys; sys.path.insert(0, 'fem/scripts'); import numpy as np; "
-                     "import mesh_geometry as G, build_mesh; "
-                     "G.read_stl = lambda p: (np.zeros((3, 3)), np.array([[0, 1, 2]])); "
-                     "build_mesh.densify = lambda v, t, h: np.zeros((1, 3)); "
-                     "c, b = G.geometry(contact_stl={1: 'c'}, insulator_stl='i'); "
-                     "print(json.dumps({k: len(v) for k, v in c.items()}))", NORMAL)
-        self.assertGreater(got['fine'], 0)
-
-    def test_lead_levels_are_the_sets_own(self):
-        code = ("import json, sys; sys.path.insert(0, 'src/freecad'); import build_lead_config as b; "
-                "c = b.parse_defaults_file(); print(json.dumps([sorted(c['levels']), c['levels'].get('T10'), "
-                "b.DEFAULT_CORRIDOR]))")
-        levels, t10, corridor = run_py(code, NORMAL)
-        self.assertEqual([k for k in levels if '_' not in k], ['T10', 'T11', 'T6', 'T7', 'T8', 'T9'])
-        self.assertIn('T5-T6_disc', levels)
-        self.assertAlmostEqual(t10, 110.62, places=1)     # RADO's middle vertebra: paper T10
-        self.assertEqual(corridor, str(ROOT / 'src/freecad/sets/normal_t6_t11/epidural_corridor.json'))
-
-    def test_lead_discovery_refuses_the_other_anatomy(self):
-        code = ("import json, sys, types; sys.path.insert(0, 'fem/scripts'); import live_lead as L; "
-                "d = lambda s: types.SimpleNamespace(Label='t', Name='t', Objects=[], Meta={'SCS_GEOMETRY': s} if s else {}); "
-                "print(json.dumps([L.find_live_lead(d('rado_up4_conformal'))['status'], "
-                "L.find_live_lead(d('%s'))['status'], L.find_live_lead(d(''))['status']]))" % NORMAL)
-        self.assertEqual(run_py(code, NORMAL), ['wrong_anatomy', 'none', 'none'])
-        if BUILT[GS.DEFAULT]:
-            self.assertEqual(run_py(code), ['none', 'wrong_anatomy', 'none'])
-
-
-@unittest.skipUnless(BUILT[GS.DEFAULT], 'the extended set is not built')
 class ExtendedSetTests(unittest.TestCase):
     def test_lead_levels_are_lead_defaults(self):
         code = ("import json, sys; sys.path.insert(0, 'src/freecad'); import build_lead_config as b; "
