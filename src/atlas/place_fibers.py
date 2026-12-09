@@ -2,7 +2,7 @@
 
     src/atlas/.venv/bin/python src/atlas/place_fibers.py [--per-side 20] [--out DIR]
 
-Pilot (Mohamed, 2026-10-22): the pain pathways, dorsal columns (PAM50
+Pilot (2026-10-22): the pain pathways, dorsal columns (PAM50
 fasciculus gracilis + cuneatus) as Abeta and the spinothalamic tracts (PAM50
 "spinal lemniscus", which lumps the anterior and lateral spinothalamic and the
 spinoreticular tracts; the atlas does not separate them) as Adelta.
@@ -19,7 +19,8 @@ is always inside the tract, even where the tract is a curved band. Twice as
 many candidates as fibres are laid out this way and smoothed over SMOOTH_MM;
 those that leave white matter (tested against the model's own white-matter
 STL at every step, since the tract maps were sampled on RADO's section at one
-level), kink (sideways step over MAX_STEP_MM per 0.5 mm) or spend under
+level), come within WHITE_MARGIN_MM of its edge (grey matter or cord surface),
+kink (sideways step over MAX_STEP_MM per 0.5 mm) or spend under
 MIN_IN_TRACT of their length in their tract are dropped, and of the rest the
 per_side that spread most evenly over the tract at T9 are kept. Polylines are
 cut to the cord's own end planes (bodies.json), so every point is inside the
@@ -63,6 +64,13 @@ CANDIDATES = 2               # laid out per fibre kept; the filter below picks
 MAX_STEP_MM = 0.1            # sideways per DS_MM (~11 deg): no kinks
 MIN_IN_TRACT = 0.9           # of a fibre's length
 END_MARGIN_MM = 0.2
+WHITE_MARGIN_MM = 0.1        # kept this far inside white matter, from the grey matter and the
+                             # cord surface alike: the mesh labels a boundary to about one
+                             # element (0.1 mm), and 5 of the 80 pilot fibers placed without a
+                             # margin had compartments in grey-labelled elements. 0.2 mm is
+                             # wider than the spinothalamic band allows along T6-T12 (5 of 20
+                             # right-side fibers qualify; 0.15 mm, 16; 0.1 mm, all 20)
+MARGIN_RAYS = 8              # directions in the cross-section the margin is tested along
 
 
 def main_piece(mask, keep=0.1):
@@ -92,22 +100,25 @@ def farthest_points(P, n, seed=0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--per-side", type=int, default=20)
-    ap.add_argument("--out", default=os.path.join(ATLAS, "fibers", "pilot"))
+    ap.add_argument("--atlas", default=ATLAS, help="the atlas (tracts_<L>/, tract_bodies/) built on the cord")
+    ap.add_argument("--out", default=None, help="default <atlas>/fibers/pilot")
     args = ap.parse_args()
+    atlas = args.atlas
+    args.out = args.out or os.path.join(atlas, "fibers", "pilot")
     os.makedirs(args.out, exist_ok=True)
 
-    with open(os.path.join(ATLAS, "tract_bodies", "bodies.json")) as f:
+    with open(os.path.join(atlas, "tract_bodies", "bodies.json")) as f:
         bodies = json.load(f)
     levels = bodies["levels_s_mm"]
     order = sorted(levels, key=lambda L: levels[L])          # caudal (T12) first
     ks = np.array([levels[L] for L in order])
     maps = {}
     for L in order:
-        d = np.load(os.path.join(ATLAS, "tracts_%s" % L, "tract_map.npz"))
+        d = np.load(os.path.join(atlas, "tracts_%s" % L, "tract_map.npz"))
         maps[L] = d["prob"].astype(np.float32)
         g, white = d["u"], d["white"]
     h = g[1] - g[0]
-    with open(os.path.join(ATLAS, "tracts_T10", "tracts.json")) as f:
+    with open(os.path.join(atlas, "tracts_T10", "tracts.json")) as f:
         cl_path = json.load(f)["centreline"]
     with open(os.path.join(ROOT, cl_path)) as f:
         cl = json.load(f)
@@ -141,18 +152,32 @@ def main():
     sys.path.insert(0, os.path.join(ROOT, "fem", "scripts"))
     from inside import InsideTester
     from stlio import read_stl
-    wm_stl = [os.path.join(ROOT, p) for p in bodies["geometry"] if "whitemater" in p][0]
-    in_wm = InsideTester(*read_stl(wm_stl))
+    # every white-matter body (the normal set's white matter is two bodies)
+    wm_testers = [InsideTester(*read_stl(os.path.join(ROOT, p))) for p in bodies["geometry"] if "whitemater" in p]
+    assert wm_testers, bodies["geometry"]
+
+    def in_wm(q):
+        inside = wm_testers[0](q)
+        for tester in wm_testers[1:]:
+            inside = inside | tester(q)
+        return inside
     cand = np.zeros(labels.shape[1:], bool)
     for ids_by_side, _k, _d in TRACTS.values():
         for ids in ids_by_side.values():
             cand |= np.isin(labels, ids).any(axis=0)
     ci = np.nonzero(cand)
+    # A pixel counts as white matter only with WHITE_MARGIN_MM of white around it,
+    # so the layout below spreads fibers over the part of each tract they may use.
+    theta = 2*np.pi*np.arange(MARGIN_RAYS)/MARGIN_RAYS
     white3d = np.zeros(labels.shape, bool)
     for j in range(len(s)):
         q = c[j] + UU[ci][:, None]*U[j] + VV[ci][:, None]*V[j]
-        white3d[j][ci] = in_wm(q)
-    print("white matter tested at %d points" % (len(ci[0])*len(s)))
+        inside = in_wm(q)
+        for th in theta:
+            inside &= in_wm(q + WHITE_MARGIN_MM*(np.cos(th)*U[j] + np.sin(th)*V[j]))
+        white3d[j][ci] = inside
+    print("white matter (with a %.2f mm margin) tested at %d points"
+          % (WHITE_MARGIN_MM, len(ci[0])*len(s)*(1 + MARGIN_RAYS)))
 
     index, counts = [], {}
     j0 = int(np.argmin(abs(s - levels[S0_LEVEL])))
@@ -211,8 +236,20 @@ def main():
             in_white = white3d[np.arange(len(s))[:, None], iu, iv]
             step = np.linalg.norm(np.diff(paths, axis=0), axis=2)*(kept[1:] & kept[:-1])
             frac_t = np.array([in_tract[kept[:, n], n].mean() for n in range(M)])
-            ok = ((np.array([in_white[kept[:, n], n].all() for n in range(M)]))
-                  & (step.max(0) <= MAX_STEP_MM) & (frac_t >= MIN_IN_TRACT))
+            # the margin again, on the smoothed path (smoothing can move a fiber off the pixels)
+            ring =np.cos(theta)[:, None, None]*U + np.sin(theta)[:, None, None]*V      # (rays, s, 3)
+            margin = np.zeros(M, bool)
+            for n in range(M):
+                xyz = (c + paths[:, n, :1]*U + paths[:, n, 1:]*V)[kept[:, n]]
+                q = xyz[None] + WHITE_MARGIN_MM*ring[:, kept[:, n]]
+                margin[n] = in_wm(q.reshape(-1, 3)).all()
+            white_ok = np.array([in_white[kept[:, n], n].all() for n in range(M)])
+            smooth_ok = step.max(0) <= MAX_STEP_MM
+            ok = white_ok & margin & smooth_ok & (frac_t >= MIN_IN_TRACT)
+            print("%-3s %-5s rejected: %d off the margin-safe pixels, %d too close to the edge after "
+                  "smoothing, %d kinked, %d under %.0f %% in tract"
+                  % (tract, side, (~white_ok).sum(), (~margin).sum(), (~smooth_ok).sum(),
+                     (frac_t < MIN_IN_TRACT).sum(), 100*MIN_IN_TRACT))
             good = np.flatnonzero(ok)
             # of those, the per_side that spread most evenly over the tract at T9
             pick = good[np.argsort(-frac_t[good], kind="stable")]
@@ -256,7 +293,7 @@ def main():
                    "per_side": args.per_side, "core_margin_mm": CORE_MARGIN_MM, "ds_mm": DS_MM,
                    "seed_level": S0_LEVEL, "smooth_mm": SMOOTH_MM, "candidates_per_fibre": CANDIDATES,
                    "max_sideways_step_mm": MAX_STEP_MM, "min_in_tract": MIN_IN_TRACT,
-                   "candidates_qualified_kept": {"%s_%s" % k: v for k, v in counts.items()},
+                   "white_margin_mm": WHITE_MARGIN_MM, "candidates_qualified_kept": {"%s_%s" % k: v for k, v in counts.items()},
                    "frame": "FIBRE_CENTRELINE frame, as register_tracts.py", "levels_s_mm": levels,
                    "fibers": index, "method": __doc__}, f, indent=1)
 

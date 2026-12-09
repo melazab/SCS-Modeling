@@ -54,13 +54,18 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinat
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "fem", "scripts"))
-os.environ["SCS_GEOMETRY"] = "rado"
+# the anatomy set whose cord is registered: RADO's own by default (its one section serves the extended model);
+# SCS_ATLAS_GEOMETRY=normal_t6_t11_conformal registers onto the normal set's own section at each level
+os.environ["SCS_GEOMETRY"] = os.environ.get("SCS_ATLAS_GEOMETRY", "rado")
 import config as C  # noqa: E402
 from inside import InsideTester  # noqa: E402
 from stlio import read_stl  # noqa: E402
 
-SCT = os.path.expanduser("~/sct_7.3/bin")
-PAM50 = os.path.expanduser("~/sct_7.3/data/PAM50")
+# SCT 7.3: SCT_DIR, else wherever it is installed of the usual places
+SCT_ROOT = os.environ.get("SCT_DIR") or next((p for p in map(os.path.expanduser, ("~/sct_7.3", "~/Repos/sct_7.3"))
+                                             if os.path.isdir(p)), os.path.expanduser("~/sct_7.3"))
+SCT = os.path.join(SCT_ROOT, "bin")
+PAM50 = os.path.join(SCT_ROOT, "data", "PAM50")
 VERT = {7 + i: "T%d" % i for i in range(1, 13)}
 H = 0.05                       # grid, mm
 HALF = 6.0                     # grid covers +/- HALF mm
@@ -165,8 +170,18 @@ def polygons(mask):
 
 
 def run(cmd):
+    """Run an SCT launcher. SCT installed in development mode and then moved keeps its launchers' interpreter
+    and package paths at the old place; run those through SCT's own interpreter with the package on PYTHONPATH."""
     print("+", " ".join(cmd))
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
+    env = None
+    if cmd[0].startswith(SCT):
+        with open(cmd[0]) as f:
+            shebang = f.readline()[2:].strip()
+        if not os.path.exists(shebang):
+            py = os.path.join(SCT_ROOT, "python", "envs", "venv_sct", "bin", os.path.basename(shebang))
+            env = dict(os.environ, PYTHONPATH=SCT_ROOT)
+            cmd = [py] + list(cmd)
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, env=env)
 
 
 def main():
@@ -174,7 +189,7 @@ def main():
     ap.add_argument("--level", default="T10", help="PAM50 vertebral level used (T1-T12)")
     ap.add_argument("--s", type=float, default=70.0, help="extended-centreline arc length of the RADO section, mm")
     args = ap.parse_args()
-    out = os.path.join(C.OUT, "atlas", "tracts_%s" % args.level)
+    out = os.path.join(os.environ.get("SCS_ATLAS_OUT", os.path.join(C.OUT, "atlas")), "tracts_%s" % args.level)
     os.makedirs(out, exist_ok=True)
     g = np.arange(-HALF, HALF + H/2, H)
 
