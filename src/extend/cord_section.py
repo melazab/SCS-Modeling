@@ -385,6 +385,7 @@ def canal_section(spec, rulers, x, cord, n=288, ventral_wall=None, bone_polar=No
     vcsf = rulers.pam50(x, "vcsf") if cn["ventral_csf"]["source"] == "pam50" else cn["ventral_csf"]["value"]
     t_dura = cn["dura_thickness_mm"]["value"]
     e_d, e_v = cn["epidural"]["dorsal_mm"]["value"], cn["epidural"]["ventral_mm"]["value"]
+    e_v_full = e_v
     if ventral_wall is not None:
         # in front of the cord the bone sets the room: the ventral CSF gives way first (down to its
         # minimum), then the ventral epidural; the canal then never cuts the backs of bodies and discs
@@ -422,6 +423,11 @@ def canal_section(spec, rulers, x, cord, n=288, ventral_wall=None, bone_polar=No
     grid = Grid(max(abs(lo[0]), abs(hi[0])) + max(e_d, e_v) + 1.5, max(abs(lo[1]), abs(hi[1])) + max(e_d, e_v) + 1.5, 0.05)
     s = grid.sdf(grid.raster(dura_out))
     ang = np.arctan2(grid.V - 0.5 * (lo[1] + hi[1]), grid.U)
+    # The sac and dura above keep the room-limited ventral value. With ventral_bone_gives_way the epidural keeps
+    # its full ventral thickness in front of the dura, and the bodies and discs give way: the partition carves them
+    # (epidural outranks disc and vertebra), widening the vertebral canal ventrally. CSF and dura are unchanged.
+    if cn["epidural"].get("ventral_bone_gives_way", {}).get("value"):
+        e_v = e_v_full
     thick = e_v + (e_d - e_v) * 0.5 * (1 + np.sin(ang))
     epi_out = grid.contour(s - thick, n)
     return dict(sac=sac, dura_outer=dura_out, epidural_outer=epi_out, dorsal_csf_mm=dcsf, ventral_csf_mm=vcsf,
