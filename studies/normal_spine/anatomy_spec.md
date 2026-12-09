@@ -21,9 +21,9 @@ Merge rule: sizes and positions from measurements in living people; internal sha
 | discs | parallel front to back; the bodies make the curve | cramer | p. 17, 233 | decided |
 | body_width_mm | *anchor*: T10<br>*T6*: 24.69<br>*T7*: 25.85<br>*T8*: 26.65<br>*T9*: 27.39<br>*T10*: 29.07<br>*T11*: 32.07<br>*T12*: 34.31 | singh |  | decided |
 | shape | RADO's vertebrae and discs, mapped exactly (straighten, re-slab, re-bend) | rado |  | decided |
-| top_end | drop the T5 nerve unit (__up3 small bodies cut by the top plane); keep every other small body whole |  |  | decided (plan approved 2026-11-24) |
+| top_end | drop the T5 nerve unit (__up3 small bodies cut by the top plane); keep every other small body whole |  |  | decided (2026-11-24) |
 | heights | VBHa, VBHc, VBHp per vertebra and the disc height below it (mm)<br>*T6*: 19.1, 18.1, 21.7, 5.3<br>*T7*: 19.8, 19.3, 22.4, 5.2<br>*T8*: 20.1, 19.8, 22.7, 4.9<br>*T9*: 21.4, 21.3, 23.7, 4.8<br>*T10*: 23.3, 22.2, 25.3, 5.9<br>*T11*: 24.2, 24.2, 27.1, 6.1<br>*T12*: 25.6, 25.5, 28.5, 9.3<br>*T5_T6_disc*: 5.3 | busscher | Table 3 | decided |
-| soft_tissue_map | smooth version of the column map for roots, vessels, DRG, sympathetic chain (no disc/body height alternation)<br>*reason*: the exact map bends small bodies up to 1.6 mm (vessels) and 1.2 mm (roots) |  |  | decided (plan approved 2026-11-24) |
+| soft_tissue_map | smooth version of the column map for roots, vessels, DRG, sympathetic chain (no disc/body height alternation)<br>*reason*: the exact map bends small bodies up to 1.6 mm (vessels) and 1.2 mm (roots) |  |  | decided (2026-11-24) |
 
 ## Cord
 
@@ -51,7 +51,7 @@ Merge rule: sizes and positions from measurements in living people; internal sha
 | ventral_csf | PAM50 per level (T6 1.5, T7-T8 2.5, T9-T10 3.0, T11 4.5 mm on the voxel grid; sub-voxel from the mean contours)<br>*min_mm*: value 1; status provisional; rule PAM50's ventral CSF does not fit RADO's bony canal (2.8-3.4 mm from the cord's front to the backs of the bodies and discs): it is reduced to the room left after the dura and the 1.7 mm ventral epidural, never below this; then the ventral epidural thins. The canal no longer cuts the bodies and discs (it scooped the disc backs) | pam50 |  | provisional |
 | sac | PAM50's mean dural-sac outline per level, its width kept, stretched front and back to the CSF values above | pam50 | in vivo; the cord and the sac come from the same subjects, so they fit each other | provisional |
 | dura_thickness_mm | 0.48 | rado |  | decided (unchanged) |
-| epidural | *dorsal_mm*: value 2.28; source rado; rule RADO's midline value; the dorsal lead corridor<br>*ventral_mm*: value 1.7; source rado; rule RADO's midline value; a 1.3 mm ventral lead needs it<br>*blend*: dorsal to ventral as (1 + sin theta)/2 around the sides; RADO's own epidural outline kept wherever it is wider<br>*canal_growth*: the bony canal gives way where the sac needs room (epidural has priority over bone)<br>*textbook_note*: Cramer p. 46 gives 4-6 mm front and back (whole spine); infeasible here, not used |  |  | decided (2026-10-16: enlarge the canal for PAM50's sac) |
+| epidural | *dorsal_mm*: value 2.28; source rado; rule RADO's midline value; the dorsal lead corridor<br>*ventral_mm*: value 1.7; source rado; rule RADO's midline value; a 1.3 mm ventral lead needs it<br>*ventral_bone_gives_way*: value True; rule the ventral epidural keeps its full thickness in front of the dura everywhere; where the backs of the vertebral bodies and discs are closer, the bony canal gives way (the partition carves them). The CSF and dura are not changed for it: room for a 1.32 mm ventral lead 3.5 mm off the midline (the three-lead runs); status decided (2026-11-29)<br>*blend*: dorsal to ventral as (1 + sin theta)/2 around the sides; RADO's own epidural outline kept wherever it is wider<br>*canal_growth*: the bony canal gives way where the sac needs room (epidural has priority over bone)<br>*textbook_note*: Cramer p. 46 gives 4-6 mm front and back (whole spine); infeasible here, not used |  |  | decided (2026-10-16: enlarge the canal for PAM50's sac) |
 
 ## Roots
 

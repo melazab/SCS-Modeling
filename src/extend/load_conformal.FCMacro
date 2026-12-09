@@ -14,7 +14,7 @@ import re
 import FreeCAD as App
 import Mesh
 
-ROOT = "/home/mohamed/Projects/SCS-Modeling"
+ROOT = os.path.expanduser("~/Projects/SCS-Modeling")
 SRC = os.environ.get("SCS_CONFORMAL_DIR", os.path.join(ROOT, "fem/out/geometry/rado_up4_conformal"))
 DOC = "NBF_RADO_SCS_extended"          # FreeCAD names cannot hold "-"
 LABEL = "NBF_RADO-SCS_extended"
@@ -38,6 +38,15 @@ def main():
             raise SystemExit("%s has unsaved changes; save or close it first" % LABEL)
         App.closeDocument(DOC)
     doc = App.newDocument(DOC, LABEL)
+    # The document declares the anatomy set it shows (the set SRC is), in its own metadata: opening it then starts
+    # FreeCAD on that set, and the SCS macros refuse it in a session of another (fem/scripts/geometry_sets.py).
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_scs_geometry_sets", os.path.join(ROOT, "fem/scripts/geometry_sets.py"))
+    gs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gs)
+    for name in gs.SETS:
+        if os.path.realpath(gs.path(name, "stl")) == os.path.realpath(SRC):
+            doc.Meta = dict(doc.Meta, **{gs.META_KEY: name})
     groups = {}
     for pipe, label in GROUPS.items():
         groups[pipe] = doc.addObject("App::DocumentObjectGroup", "G_" + pipe)

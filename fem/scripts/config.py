@@ -16,29 +16,28 @@ LEAD_RUNS = os.path.join(OUT, "lead_runs")
 # one per connected piece of each tissue, no two bodies sharing volume. It is
 # generated, not committed (fem/out/ is git-ignored); see src/extend/README.md
 # for how to rebuild it. SCS_GEOMETRY=rado selects RADO's own T10-T12 STLs in
-# STL_files/, which is what every run before this date meshed.
+# STL_files/, which is what every run before this date meshed, and
+# SCS_GEOMETRY=normal_t6_t11_conformal the normal T6-T11 rebuild
+# (src/extend/build_normal_set.sh). The sets, and what each one points to, are
+# listed in geometry_sets.py.
 #
 # Every file in the chosen set is hashed into the model signature
 # (artifacts.model_signature), so switching sets can never reuse a mesh or a
 # solution built on the other one.
-GEOMETRY_SETS = {
-    "rado_up4_conformal": os.path.join(OUT, "geometry", "rado_up4_conformal"),
-    "rado": os.path.join(ROOT, "STL_files"),
-}
-GEOMETRY = os.environ.get("SCS_GEOMETRY", "rado_up4_conformal")
-if GEOMETRY not in GEOMETRY_SETS:
-    raise ValueError("SCS_GEOMETRY=%r is not one of %s" % (GEOMETRY, ", ".join(GEOMETRY_SETS)))
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import geometry_sets  # noqa: E402
+
+GEOMETRY_SETS = {name: geometry_sets.path(name, "stl") for name in geometry_sets.SETS}
+GEOMETRY = geometry_sets.selected()
 STL = GEOMETRY_SETS[GEOMETRY]
 if not os.path.isdir(STL):
-    raise FileNotFoundError(
-        "anatomy set %r is not built (%s missing). Build it with "
-        "src/extend/extend_rado.py then src/extend/conform.py, or set "
-        "SCS_GEOMETRY=rado for RADO's own STLs." % (GEOMETRY, STL))
+    raise FileNotFoundError(geometry_sets.missing_message(GEOMETRY))
 
-# The cord centreline the white-matter fibre direction follows: samples of the
-# extended cord's axis, RADO's own cord included (extend_rado.py writes it).
-# Used for EITHER geometry set; RADO's region is part of it.
-FIBRE_CENTRELINE = os.path.join(OUT, "geometry", "rado_up4", "centreline.json")
+# The cord centreline the white-matter fibre direction follows. The extended
+# set and RADO's own share the extended cord's axis (extend_rado.py writes it;
+# RADO's region is part of it); the normal set has its own.
+FIBRE_CENTRELINE = geometry_sets.path(GEOMETRY, "centreline")
 
 TISSUE_MAP_YAML = os.path.join(ROOT, "src", "ansys", "tissue_map.yaml")
 

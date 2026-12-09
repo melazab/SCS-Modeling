@@ -64,7 +64,7 @@ vertebral bodies**. New level k is S^k applied to the top unit. So:
 
 An earlier version continued straight, with the same rotation for every
 copy. It gave the anterior vertebral edge a sawtooth and left the discs out
-of line with the vertebrae above them. Mohamed's review rejected it on
+of line with the vertebrae above them. It was dropped on
 2026-10-12.
 
 ## One closed body per continuous tissue
@@ -97,7 +97,6 @@ over the inner layers. Each loop was also capped on its own: a ring got a full
 disc over its outline plus an opposite one over its hole. That is
 parity-correct for fem's inside test, but the two coincident discs showed as
 dark z-fighting streaks in FreeCAD and left slivers in conform.py's booleans.
-Mohamed noticed the top end in FreeCAD.
 
 Cut and walls share vertices, so the result is closed and consistently
 oriented. The run verifies this on the file as written (float32): 0 open,
@@ -183,6 +182,9 @@ seven vertebrae) and a curved coronal section along the cord.
   It also still has the per-foramen blocks and ganglia a DRG lead needs.
 - **Pinned to RADO's originals:** this directory's `extend_rado.py` (it reads
   RADO as its source) and the atlas scripts pin `SCS_GEOMETRY=rado`.
+- **The normal T6-T11 set** (`build_normal_set.sh`) is what
+  `NBF_RADO-SCS_model.FCStd` shows. The document declares its set in its
+  metadata (`fem/scripts/geometry_sets.py`).
 - **Document:** `NBF_RADO-SCS_extended.FCStd` (repo root) is the fused set as
   FreeCAD shows it: 89 bodies in an "Anatomy" group of tissue groups, plus T6–T12
   vertebra labels (`src/freecad/add_vertebra_labels.py`). `load_conformal.FCMacro`
@@ -224,7 +226,7 @@ per-tissue checkpoints in `stage1/`.
    outline plus 1 mm, and missed a vessel end that sticks out past it. Marching cubes cannot keep a tilted flat end
    flat. Before this, vessel ends at the top sat up to 0.044 mm short of the
    plane, and the partition filled the gap with a patchy film of CSF or
-   epidural (Mohamed saw them as smeared vessel ends).
+   epidural (they looked like smeared vessel ends).
    **Roots are fused but not blended** (`--no-blend root`). RADO's root bodies
    are layered (a core inside a thin middle layer, rootlets side by side), and
    a blend there adds collars and +0.7% (k 0.1) to +3.4% (k 0.25) root volume
@@ -235,7 +237,7 @@ per-tissue checkpoints in `stage1/`.
    area), are dropped as cutting slivers. RADO's touching tissues have
    surfaces that nearly coincide and cross back and forth by microns, so a cut
    leaves skins 1–40 µm thick, up to 16 mm long. They passed the volume test
-   alone: 233 in the vertebrae (streaks on the canal wall, noticed by Mohamed
+   alone: 233 in the vertebrae (streaks on the canal wall, visible
    in FreeCAD), 126 shells in the dura, 96 in the roots. The thinnest real
    pieces are 98 µm (a trunk fragment) and up. The filter runs again after the
    final 10 nm simplify, which can pinch sub-micron crumbs off.

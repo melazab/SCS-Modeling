@@ -13,7 +13,7 @@ evenly spaced at the build's 30.7 mm level step. The vertebra labels
 they are annotations, not positions. Before this module the panels projected
 the labels and the tract-body build projected their z only, and the two
 disagreed by up to a millimetre; the Cross-section viewer's thin slice then
-missed the Tract visualizer's per-vertebra slice at T8 (Mohamed, 2026-10-22).
+missed the Tract visualizer's per-vertebra slice at T8 (2026-10-22).
 
 Pure numpy; FreeCAD is only needed for document_levels().
 """
@@ -26,6 +26,9 @@ import numpy as np
 VERTEBRA_STEMS = {"T12": "V1-2", "T11": "V1-3", "T10": "V1-4", "T9": "V1-4__up1",
                   "T8": "V1-4__up2", "T7": "V1-4__up3", "T6": "V1-4__up4"}
 LABEL_RE = re.compile(r"^Vertebra (T\d+)$")
+# The normal T6-T11 set names levels as the paper does (RADO's vertebrae are T9-T11): the same files, one level lower.
+PAPER_VERTEBRA_STEMS = {"T11": "V1-2", "T10": "V1-3", "T9": "V1-4", "T8": "V1-4__up1",
+                        "T7": "V1-4__up2", "T6": "V1-4__up3"}
 
 
 def volume_centroid(verts, tris):
@@ -46,12 +49,12 @@ def arc_length(point, s_mm, points_mm):
     return float(np.asarray(s_mm, float)[k])
 
 
-def stl_levels(geometry_dir, s_mm, points_mm, read_stl):
-    """Levels from the extended set's vertebra STLs (no FreeCAD)."""
+def stl_levels(geometry_dir, s_mm, points_mm, read_stl, stems=None):
+    """Levels from a set's vertebra STLs (no FreeCAD); the extended set's naming unless `stems` is given."""
     import glob
     import os
     out = {}
-    for level, stem in VERTEBRA_STEMS.items():
+    for level, stem in (stems or VERTEBRA_STEMS).items():
         hits = [p for p in glob.glob(os.path.join(geometry_dir, "*.STL"))
                 if os.path.basename(p).split(" - ", 1)[-1].rsplit("__conformal", 1)[0] == stem]
         if len(hits) == 1:
