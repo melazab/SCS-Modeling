@@ -6,8 +6,8 @@ tetrahedralization ends, then tissues 75-85, the dura check 85-92 and the
 preview 92-100. A 415 M-tet build sat at 60 % for gmsh and at 75 % for the
 tissues, and its 4.9 h time estimate (a workstation calibration) was wrong by
 20x for gmsh on 24 smp cores (188 s), so neither the percentage nor a clock
-against that estimate says where a job is (Mohamed, 2026-10-23: "I'm not sure
-why it's reading 28 %, I only started it about 5 minutes ago"). This shows
+against that estimate says where a job is (2026-10-23: a job
+started about 5 minutes earlier read 28 %). This shows
 the stage, how long it has been running, a bar only where the worker reports
 real progress (busy otherwise), and an ETA only where it can be measured.
 
@@ -29,7 +29,7 @@ MESH_STAGES = ((0, "Size field", True), (60, "Tetrahedra", False), (75, "Tissues
 # solve_lead.py's scale: tissues and islands to 5, the Elmer mesh to 12, then
 # one step per contact to 95 and the save. A cluster job then builds the
 # surface basis (mesh_solve.sbatch reports 97): 20+ min at 49 M nodes, which
-# under "Save" read as not done (Mohamed, 2026-10-24).
+# under "Save" read as not done (2026-10-24).
 SOLVE_STAGES = ((0, "Tissues", False), (5, "Elmer mesh", False), (12, "Contacts", True),
                 (95, "Save", False), (97, "Surface basis", False))
 STAGES = {"Mesh": MESH_STAGES, "Solve": SOLVE_STAGES}
@@ -76,8 +76,8 @@ class StageClock:
     """When each job entered its current stage, and its rate there (for an
     ETA where the stage reports progress). Saved to STAGE_FILE whenever a job
     changes stage, so closing and reopening a panel, or FreeCAD, keeps the
-    times (Mohamed: the status time "resets to zero when I close and open the
-    macro window"). The Job Manager and the Mesh Generator share the file. A
+    times (the status time used to reset to zero when a panel was closed and
+    reopened). The Job Manager and the Mesh Generator share the file. A
     stage that began while no panel was watching counts from when one first
     saw it."""
 

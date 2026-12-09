@@ -46,8 +46,7 @@ registers the atlas onto RADO's section, and step 6 turns the seven maps into
 ## Tract registration (step 5)
 
 Each PAM50 vertebral level T6-T12 is registered separately onto RADO's
-constant cross-section (Mohamed, 2026-10-21: "register all levels from T6-T12
-matching RADO"), so each extended-model vertebra gets its own level's tract
+constant cross-section (2026-10-21), so each extended-model vertebra gets its own level's tract
 layout on the same cord. RADO's section is always sampled inside RADO's own
 STLs (`--s 70` for T6-T9, whose heights lie in the copied levels). Inputs
 are synthetic images, white 1 / grey 2, blurred 0.25 mm; SCT runs affine then

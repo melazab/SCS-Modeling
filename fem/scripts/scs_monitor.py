@@ -1,8 +1,8 @@
 """Live resource use of running SCS jobs, every second: a lightweight htop for
 the panels.
 
-Mohamed (2026-10-23) asked for live memory and CPU in the Mesh Generator
-(and later the Potential Visualizer), then for 1 s updates. The first reading
+Live memory and CPU went into the Mesh Generator on 2026-10-23 (and later
+the Potential Visualizer), then 1 s updates. The first reading
 made the point: the 415 M-tet mesh spent ~20 min on one core (writing a 26 GB
 mesh.msh nothing reads, then compressing mesh.npz) while 23 of its 24 cores
 sat idle.

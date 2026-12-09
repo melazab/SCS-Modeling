@@ -467,7 +467,7 @@ its own disposable overlay group, imported with no transform, so a generated DRG
 lead can be looked at right beside it — two lines in FreeCAD's Python console:
 
 ```python
-import sys; sys.path.insert(0, "/home/mohamed/Projects/SCS-Modeling/src/freecad")
+import sys; sys.path.insert(0, "<repo>/src/freecad")
 import build_lead_config as blc
 blc.preview_rado_lead(FreeCAD.ActiveDocument, colours=blc.lead_colours())
 blc.clear_rado_lead(FreeCAD.ActiveDocument)      # and back out again
@@ -549,7 +549,7 @@ FreeCAD version, so ask rather than hardcode:
     # older version's folder: on this machine FreeCAD 27.1 reads v26-3/Macro.
     FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Macro").GetString("MacroPath")
 
-    MDIR=/home/mohamed/.local/share/FreeCAD/v26-3/Macro   # what that printed
+    MDIR=~/.local/share/FreeCAD/v26-3/Macro   # what that printed
     mkdir -p "$MDIR"
     for macro in "$PWD"/src/freecad/*.FCMacro; do
         ln -sfn "$macro" "$MDIR/$(basename "$macro")"
@@ -597,7 +597,7 @@ not vanish on a dark toolbar theme.
 2. pick `lead_designer.FCMacro` in the list
 3. click the **Pixmap** `...` button
 4. **Add icons…** → browse to
-   `/home/mohamed/Projects/SCS-Modeling/src/freecad/icons/` and choose
+   `<repo>/src/freecad/icons/` and choose
    `lead_designer.svg` (or `lead_designer_32.png` if that dialog refuses SVG)
 5. select the icon that now appears, **OK**, then **Replace** to update the
    existing macro entry
