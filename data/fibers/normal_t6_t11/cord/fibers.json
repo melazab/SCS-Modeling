@@ -1,0 +1,1033 @@
+{
+ "tracts": {
+  "dc": {
+   "pam50_ids": {
+    "left": [
+     0,
+     2
+    ],
+    "right": [
+     1,
+     3
+    ]
+   },
+   "kind": "abeta",
+   "description": "dorsal columns (PAM50 fasciculus gracilis + cuneatus)"
+  },
+  "st": {
+   "pam50_ids": {
+    "left": [
+     12
+    ],
+    "right": [
+     13
+    ]
+   },
+   "kind": "adelta",
+   "description": "spinothalamic (PAM50 spinal lemniscus: anterior + lateral spinothalamic and spinoreticular)"
+  }
+ },
+ "per_side": 20,
+ "core_margin_mm": 0.05,
+ "ds_mm": 0.5,
+ "seed_level": "T9",
+ "smooth_mm": 4.0,
+ "candidates_per_fibre": 2,
+ "max_sideways_step_mm": 0.1,
+ "min_in_tract": 0.9,
+ "white_margin_mm": 0.1,
+ "candidates_qualified_kept": {
+  "dc_left": [
+   40,
+   40,
+   20
+  ],
+  "dc_right": [
+   40,
+   40,
+   20
+  ],
+  "st_left": [
+   40,
+   38,
+   20
+  ],
+  "st_right": [
+   40,
+   38,
+   20
+  ]
+ },
+ "frame": "FIBRE_CENTRELINE frame, as register_tracts.py",
+ "levels_s_mm": {
+  "T11": 38.5,
+  "T10": 68.5,
+  "T9": 95.5,
+  "T8": 122.0,
+  "T7": 148.0,
+  "T6": 173.0
+ },
+ "fibers": [
+  {
+   "name": "dc_left_00",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "dc_left_01",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0036
+  },
+  {
+   "name": "dc_left_02",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0054
+  },
+  {
+   "name": "dc_left_03",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0041
+  },
+  {
+   "name": "dc_left_04",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0071
+  },
+  {
+   "name": "dc_left_05",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0066
+  },
+  {
+   "name": "dc_left_06",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "dc_left_07",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0057
+  },
+  {
+   "name": "dc_left_08",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "dc_left_09",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "dc_left_10",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0043
+  },
+  {
+   "name": "dc_left_11",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "dc_left_12",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "dc_left_13",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0069
+  },
+  {
+   "name": "dc_left_14",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0046
+  },
+  {
+   "name": "dc_left_15",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "dc_left_16",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0031
+  },
+  {
+   "name": "dc_left_17",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0029
+  },
+  {
+   "name": "dc_left_18",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0037
+  },
+  {
+   "name": "dc_left_19",
+   "tract": "dc",
+   "side": "left",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0041
+  },
+  {
+   "name": "dc_right_00",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "dc_right_01",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0064
+  },
+  {
+   "name": "dc_right_02",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "dc_right_03",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.005
+  },
+  {
+   "name": "dc_right_04",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.009
+  },
+  {
+   "name": "dc_right_05",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.004
+  },
+  {
+   "name": "dc_right_06",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "dc_right_07",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0047
+  },
+  {
+   "name": "dc_right_08",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.003
+  },
+  {
+   "name": "dc_right_09",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0045
+  },
+  {
+   "name": "dc_right_10",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "dc_right_11",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0036
+  },
+  {
+   "name": "dc_right_12",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "dc_right_13",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0
+  },
+  {
+   "name": "dc_right_14",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0043
+  },
+  {
+   "name": "dc_right_15",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0
+  },
+  {
+   "name": "dc_right_16",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "dc_right_17",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0043
+  },
+  {
+   "name": "dc_right_18",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0027
+  },
+  {
+   "name": "dc_right_19",
+   "tract": "dc",
+   "side": "right",
+   "kind": "abeta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "st_left_00",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.005
+  },
+  {
+   "name": "st_left_01",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0069
+  },
+  {
+   "name": "st_left_02",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0036
+  },
+  {
+   "name": "st_left_03",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0034
+  },
+  {
+   "name": "st_left_04",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0
+  },
+  {
+   "name": "st_left_05",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "st_left_06",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0037
+  },
+  {
+   "name": "st_left_07",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0036
+  },
+  {
+   "name": "st_left_08",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "st_left_09",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0
+  },
+  {
+   "name": "st_left_10",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.003
+  },
+  {
+   "name": "st_left_11",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0051
+  },
+  {
+   "name": "st_left_12",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "st_left_13",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "st_left_14",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0032
+  },
+  {
+   "name": "st_left_15",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0047
+  },
+  {
+   "name": "st_left_16",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0036
+  },
+  {
+   "name": "st_left_17",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0073
+  },
+  {
+   "name": "st_left_18",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0082
+  },
+  {
+   "name": "st_left_19",
+   "tract": "st",
+   "side": "left",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0071
+  },
+  {
+   "name": "st_right_00",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0104
+  },
+  {
+   "name": "st_right_01",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "st_right_02",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0037
+  },
+  {
+   "name": "st_right_03",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0054
+  },
+  {
+   "name": "st_right_04",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0056
+  },
+  {
+   "name": "st_right_05",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0082
+  },
+  {
+   "name": "st_right_06",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0
+  },
+  {
+   "name": "st_right_07",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0036
+  },
+  {
+   "name": "st_right_08",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0036
+  },
+  {
+   "name": "st_right_09",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "st_right_10",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0025
+  },
+  {
+   "name": "st_right_11",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "st_right_12",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "st_right_13",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0035
+  },
+  {
+   "name": "st_right_14",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0052
+  },
+  {
+   "name": "st_right_15",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0049
+  },
+  {
+   "name": "st_right_16",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0049
+  },
+  {
+   "name": "st_right_17",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0051
+  },
+  {
+   "name": "st_right_18",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0075
+  },
+  {
+   "name": "st_right_19",
+   "tract": "st",
+   "side": "right",
+   "kind": "adelta",
+   "s_range_mm": [
+    16.0,
+    189.5
+   ],
+   "fraction_in_tract": 1.0,
+   "max_sideways_step_mm": 0.0056
+  }
+ ],
+ "method": "Fibre trajectories per tract, for the NEURON threshold runs.\n\n    src/atlas/.venv/bin/python src/atlas/place_fibers.py [--per-side 20] [--out DIR]\n\nPilot (Mohamed, 2026-10-22): the pain pathways, dorsal columns (PAM50\nfasciculus gracilis + cuneatus) as Abeta and the spinothalamic tracts (PAM50\n\"spinal lemniscus\", which lumps the anterior and lateral spinothalamic and the\nspinoreticular tracts; the atlas does not separate them) as Adelta.\n\nEach fibre keeps its share of its tract along the cord. The tract maps (per\nvertebra, blended along the cord as build_tract_bodies.py does) give the\ntract's region every 0.5 mm, kept to its main piece (main_piece). At the reference level the fibres are spread\nevenly over it (a centroidal Voronoi layout: each fibre at the centre of the\npart of the tract nearest to it); stepping along the cord in both directions,\nthe layout is updated from the previous step's positions with a few Lloyd\niterations, so each fibre moves only as far as the tract does, and no two\nmerge. A fibre is placed at the tract pixel nearest its cell's centroid, so it\nis always inside the tract, even where the tract is a curved band. Twice as\nmany candidates as fibres are laid out this way and smoothed over SMOOTH_MM;\nthose that leave white matter (tested against the model's own white-matter\nSTL at every step, since the tract maps were sampled on RADO's section at one\nlevel), come within WHITE_MARGIN_MM of its edge (grey matter or cord surface),\nkink (sideways step over MAX_STEP_MM per 0.5 mm) or spend under\nMIN_IN_TRACT of their length in their tract are dropped, and of the rest the\nper_side that spread most evenly over the tract at T9 are kept. Polylines are\ncut to the cord's own end planes (bodies.json), so every point is inside the\ncord.\n\nTried first, and why not: one fixed position within the part of the tract\npresent at every level (the spinothalamic tracts move between T6 and T12, so\nthat part is 0.1-0.2 mm2 of ~2.5); and moving each fibre with the tract's\ncentroid and shape (points left the tract and, nudged back, piled up on its\nedge, two fibres per point).\n\nWrites <out>/<tract>_<side>_<nn>.json in the format src/neuron/run_axon.py\nreads (units mm, points in the FreeCAD document frame, allowed_tissues), and\n<out>/fibers.json indexing them. The threshold runner takes a window of each\ncentred on the lead it tests.\n"
+}

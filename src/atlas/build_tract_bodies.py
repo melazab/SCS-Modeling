@@ -14,7 +14,7 @@ posterior). This builds one closed surface per tract and side:
      matter STLs (inside test at every grid point), so the bodies start and
      end where the anatomy's cord does, tilted end planes included. (The first
      build, 2026-10-21, filled the whole centreline and ran ~10 mm past the
-     cord's caudal end; Mohamed saw it.)
+     cord's caudal end.)
   2. Tract probabilities are interpolated linearly in arc length between the
      two nearest vertebrae (constant beyond T6 and T12); each cord voxel takes
      the most probable tract. Cord voxels outside RADO's sampled section (a
@@ -32,7 +32,7 @@ posterior). This builds one closed surface per tract and side:
      sampled in, so the bodies sit in the extended model's cord.
   6. Ends: the cord's ends are planes oblique to its axis (caudal z = 59.43,
      20 deg; cranial 18.6 deg), and a 0.5 mm grid turned them into terraces
-     (Mohamed, 2026-10-22: "why is the other end blocky looking?"). So the
+     (seen 2026-10-22 as a blocky end). So the
      grid runs END_EXT_MM past both ends with the full cord section carried
      out, and each body is trimmed by the two end planes fitted to the cord
      STLs' own end caps (manifold3d trim_by_plane): flat ends, flush with the
@@ -113,17 +113,24 @@ def main():
     ap.add_argument("--atlas", default=os.path.join(ROOT, "fem", "out", "atlas"))
     ap.add_argument("--geometry", default=os.path.join(ROOT, "fem", "out", "geometry", "rado_up4_conformal"))
     ap.add_argument("--out", default=None)
+    ap.add_argument("--naming", choices=("discs", "paper"), default="discs",
+                    help="discs: the extended set's T6-T12 (RADO's disc names); paper: the normal set's T6-T11")
+    ap.add_argument("--u-half", type=float, default=U_HALF, help="cord window half-width, mm")
+    ap.add_argument("--v-half", type=float, default=V_HALF, help="cord window half-depth, mm")
     args = ap.parse_args()
+    levels = LEVELS if args.naming == "discs" else ("T11", "T10", "T9", "T8", "T7", "T6")
+    stems = None if args.naming == "discs" else scs_levels.PAPER_VERTEBRA_STEMS
+    u_half, v_half = args.u_half, args.v_half
     out = args.out or os.path.join(args.atlas, "tract_bodies")
     os.makedirs(out, exist_ok=True)
     t0 = time.time()
 
     maps, meta = {}, {}
-    for L in LEVELS:
+    for L in levels:
         d = np.load(os.path.join(args.atlas, "tracts_%s" % L, "tract_map.npz"))
         g = d["u"]
-        iu = np.round((np.arange(-U_HALF, U_HALF + 1e-9, GRID_MM) - g[0])/(g[1] - g[0])).astype(int)
-        iv = np.round((np.arange(-V_HALF, V_HALF + 1e-9, GRID_MM) - g[0])/(g[1] - g[0])).astype(int)
+        iu = np.round((np.arange(-u_half, u_half + 1e-9, GRID_MM) - g[0])/(g[1] - g[0])).astype(int)
+        iv = np.round((np.arange(-v_half, v_half + 1e-9, GRID_MM) - g[0])/(g[1] - g[0])).astype(int)
         maps[L] = d["prob"][:, iu][:, :, iv].astype(np.float32)
         rado = (d["white"] | d["grey"])[iu][:, iv]
         with open(os.path.join(args.atlas, "tracts_%s" % L, "tracts.json")) as f:
@@ -134,8 +141,8 @@ def main():
         cl = json.load(f)
     S, P, T = (np.asarray(cl[k], float) for k in ("s_mm", "points_mm", "tangents"))
     s = np.arange(S[0] - END_EXT_MM, S[-1] + END_EXT_MM + DS_MM/2, DS_MM)
-    LEVEL_S = scs_levels.stl_levels(args.geometry, S, P, read_stl)
-    assert set(LEVEL_S) == set(LEVELS), LEVEL_S
+    LEVEL_S = scs_levels.stl_levels(args.geometry, S, P, read_stl, stems)
+    assert set(LEVEL_S) == set(levels), LEVEL_S
     print("levels (mm along the cord):", LEVEL_S)
 
     c = np.column_stack([np.interp(s, S, P[:, d]) for d in range(3)])
@@ -154,7 +161,8 @@ def main():
     pts = pts.reshape(-1, 3)
     stl = lambda pat: glob.glob(os.path.join(args.geometry, pat))
     paths = stl("*whitemater*") + stl("*GreyMater*")
-    assert len(paths) == 2, paths
+    # white (one body, or several: the normal set keeps the dorsal columns separate) and grey
+    assert stl("*whitemater*") and stl("*GreyMater*"), paths
     cord = np.zeros(len(pts), bool)
     for p in paths:
         cord |= InsideTester(*read_stl(p))(pts)
@@ -171,13 +179,13 @@ def main():
     print("end planes:", [(p0.round(2).tolist(), nn.round(4).tolist()) for p0, nn in planes])
 
     # 2. most probable tract, blended between vertebrae
-    ks = np.array([LEVEL_S[L] for L in LEVELS])
+    ks = np.array([LEVEL_S[L] for L in levels])
     lab = np.full(shape, OUTSIDE, np.int16)
     known = np.zeros(shape, bool)
     for j, sj in enumerate(s):
         k = np.clip(np.searchsorted(ks, sj) - 1, 0, len(ks) - 2)
         a = np.clip((sj - ks[k])/(ks[k + 1] - ks[k]), 0, 1)
-        p = (1 - a)*maps[LEVELS[k]] + a*maps[LEVELS[k + 1]]
+        p = (1 - a)*maps[levels[k]] + a*maps[levels[k + 1]]
         lab[:, :, j] = np.where(rado, p.argmax(0), OUTSIDE)
         known[:, :, j] = rado
     lab = np.where(cord_ext, lab, OUTSIDE)
