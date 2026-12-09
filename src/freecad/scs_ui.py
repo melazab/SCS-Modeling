@@ -47,8 +47,8 @@ def toggle_style(widget, radius=3, padding="4px 10px"):
 
 
 # The action a panel exists for (Generate mesh, Solve, Plot field): filled, so
-# it reads as a button at a glance (Mohamed: "I didn't know it was meant to be
-# clicked"). Blue, apart from the toggles' green; red while it would abort.
+# it reads as a button at a glance (an outline alone did not read as
+# clickable). Blue, apart from the toggles' green; red while it would abort.
 ACT_BG, ACT_HOVER, ACT_BORDER = "#1565c0", "#1976d2", "#0d47a1"
 STOP_BG, STOP_HOVER, STOP_BORDER = "#c62828", "#d32f2f", "#8e0000"
 
@@ -143,7 +143,7 @@ def swatch(hex_colour, size=12):
 def doc_alive(name):
     """Is the document still open? Closing one leaves the panel's Python handle
     behind, and touching it raises ReferenceError (a panel's 1 s sync timer did,
-    every second, after Mohamed closed the model)."""
+    every second, after the model was closed)."""
     import FreeCAD
     return name in FreeCAD.listDocuments()
 

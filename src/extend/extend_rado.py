@@ -24,7 +24,7 @@ RADO's own curve, a circular arc through T11 and T10, and each new disc sits
 on and under its vertebrae exactly as RADO's top disc sits on T10. (RADO's
 lower step, T12 -> T11, is 4.61 deg; the curve has no other definition, no
 spline.) An earlier version continued straight and gave the anterior
-vertebral edge a sawtooth; Mohamed's review rejected it, 2026-10-12.
+vertebral edge a sawtooth and was dropped, 2026-10-12.
 
 The continuous bodies follow the same motion: the section at the join is
 carried by S^t for real t (the S-orbit), so a copied vertebra's canal,

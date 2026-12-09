@@ -35,7 +35,7 @@ THE PANEL
                              slider live; the faces fill in FILL_DELAY_MS after
                              it stops.
 
-SPEED (Mohamed, 2026-10-22: "make the cross section viewer feel more snappy")
+SPEED (2026-10-22)
 -----
 A refill used to take ~3 s at T7 (15 bodies): 2.0 s building OCC faces from
 ~10 000 outline points, 0.5 s in Mesh.crossSections, 0.2 s adding document
@@ -617,7 +617,7 @@ class XsecPanel(QtWidgets.QWidget):
         self.moved()
 
     def on_show(self, i):
-        """A thin slab of hollow shells is empty space (Mohamed saw it at T8),
+        """A thin slab of hollow shells is empty space (seen at T8),
         so a thin slice always fills its cut faces."""
         self.thick.setVisible(i == 1)
         if i == 1 and not self.fill_toggle.isChecked():
@@ -645,16 +645,14 @@ class XsecPanel(QtWidgets.QWidget):
     def clippable(self):
         """What the cut applies to: meshes and solids, not annotations, so
         vertebra labels stay readable in a thin slice (a clip at the scene root
-        cut them away; Mohamed, 2026-10-21). The overlay is outside them all."""
+        cut them away; 2026-10-21). The overlay is outside them all."""
         return [o for o in self.doc.Objects
                 if (o.isDerivedFrom("Mesh::Feature") or o.isDerivedFrom("Part::Feature"))
                 and o.ViewObject is not None]
 
     def past_end(self):
         """At the end of the slider the camera looks from, the plane is off the
-        model: nothing is cut and the model shows as it was (Mohamed,
-        2026-10-22: "all the way to 238 mm it should just show the original
-        view")."""
+        model: nothing is cut and the model shows as it was (2026-10-22)."""
         S = self.cl.S
         return (self.side.index() == 1 and self.s >= S[-1] - 1e-6) or \
                (self.side.index() == 0 and self.s <= S[0] + 1e-6)
