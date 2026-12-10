@@ -52,12 +52,6 @@ Suggested path: 1 → 3 → 5 → 7, then the rest as needed.
    ([PMC10259770](https://pmc.ncbi.nlm.nih.gov/articles/PMC10259770)). How the field builds,
    personalizes and standardizes these models.
 
-## Hands-on
-
-10. **NEURON's `extracellular_stim_and_rec` example**
-    ([forum thread](https://www.neuron.yale.edu/phpBB/viewtopic.php?p=20557)). How an external field
-    is applied to a model axon in code, as `src/neuron/stimulation.py` does.
-
 ## Anatomy used in the model
 
 - **Cramer GD, Darby SA (2014).** *Clinical Anatomy of the Spine, Spinal Cord, and ANS*, 3rd ed.
