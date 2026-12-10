@@ -49,7 +49,7 @@ T9–T11 in the paper's naming; the three levels above them are its own top-step
 copies, re-fitted the same way.
 
 The canal is rebuilt rather than inherited. White and gray matter follow the
-textbook thoracic cord section (Cramer Fig. 9-6, after Nolte) at PAM50 size. CSF,
+textbook thoracic cord drawing (Cramer Fig. 9-4, segment T6) at PAM50 size. CSF,
 dura and epidural space are fitted around them from PAM50 and from dorsal-CSF
 measurements in SCS candidates. Each dorsal and each ventral root carries seven
 rootlets, with the DRG and the sympathetic chain. Every dimension, its source and
@@ -82,7 +82,7 @@ anatomist yet (`anatomically_validated: false` in every file).
 flowchart LR
     A["<b>Geometry</b><br/>FreeCAD<br/><i>conformal T6–T11 anatomy<br/>parametric leads</i>"]
     B["<b>Mesh</b><br/>Gmsh<br/><i>257 M tetrahedra<br/>tissue label per element</i>"]
-    C["<b>Field</b><br/>Elmer<br/><i>∇·(σ∇V)=0<br/>per-contact basis fields</i>"]
+    C["<b>Field</b><br/>Elmer<br/><i>∇·(σ∇V)=0<br/>basis fields at 1 A</i>"]
     D["<b>Activation</b><br/>NEURON<br/><i>MRG axons<br/>thresholds</i>"]
     A --> B --> C --> D
 ```
@@ -93,9 +93,10 @@ thresholds. Every artifact carries a manifest and a content signature, and every
 stage refuses a stale or partial input instead of consuming it quietly. That is
 what lets a tool be replaced.
 
-The field is solved once per contact at 1 A, with the return current spread over
-the insulated outer boundary. Any zero-net-current montage is then the linear
-combination `V = Σᵢ Iᵢ φᵢ`. Changing which contacts are driven, or by how much,
+The field is solved as a set of basis fields at 1 A each: either one per contact,
+with the return current spread over the insulated outer boundary, or one per
+chosen case, such as a bipole (the T6–T11 runs use two). Any montage the basis
+spans is then a linear combination, `V = Σᵢ aᵢ φᵢ`. Changing which contacts are driven, or by how much,
 costs a weighted sum; only a change in geometry costs another solve. This is what
 makes an interactive field viewer practical on top of a 2.6-hour solve.
 
@@ -174,8 +175,10 @@ not been explained.
 - In the runs above, tissue interfaces are resolved to element size rather than
   followed. The RADO STLs are not tessellated compatibly along shared
   boundaries, so no conformal mesh can be stitched from them; the runs use a box
-  mesh with point-in-shell classification. The T6–T11 model shares its interfaces
-  exactly and does not need this.
+  mesh with point-in-shell classification. The T6–T11 mesh is built the same
+  way: its STLs share their interfaces exactly, but the mesh does not follow
+  them, so its interfaces are also resolved to element size (about 0.15 mm in
+  the roots).
 - No mesh convergence study exists for the two models above; there is one
   threefold re-mesh of a single lead (17 M to 52 M), quoted above. The T6–T11
   mesh uses 257 M tetrahedra without a convergence study of its own.
@@ -202,12 +205,12 @@ One FreeCAD session works on one anatomy set, chosen by `SCS_GEOMETRY`:
 `normal_t6_t11_conformal` (the model above). The generated sets live under
 `fem/out/geometry/`, which is not tracked, so a fresh clone can only run `rado`.
 The T6–T11 set is built by `src/extend/build_normal_set.sh`
-([`src/extend/README.md`](src/extend/README.md)); its conform step needs about
-85 GB of disk and runs on a cluster.
+([`src/extend/README.md`](src/extend/README.md)); its conform step peaks at about
+85 GB of memory and runs on a cluster.
 
-Elmer needs three environment variables, not just `PATH`: `ELMER_HOME`,
-`ELMER_SOLVER_HOME` and the Elmer binaries' directory. Without the middle one,
-`ElmerSolver` fails with `elements.def not found`.
+Elmer needs `ELMER_HOME` and `ELMER_SOLVER_HOME` set, not just its `bin/` on
+`PATH`. Without `ELMER_SOLVER_HOME`, `ElmerSolver` fails with
+`elements.def not found`.
 
 The FreeCAD panels are macros in [`fem/scripts/`](fem/scripts/) and
 [`src/freecad/`](src/freecad/): Lead Designer, Mesh Generator, Potential
