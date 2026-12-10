@@ -3,7 +3,7 @@
 This is the handover point to the NEURON stage. It shows both routes:
 
   A. trilinear interpolation of fem/out/field_grid.npz  -- fast, what
-     docs/neuron_plan.md chunk 3 asks for
+     the NEURON stage's field contract asks for
   B. direct barycentric sampling of the tetrahedral mesh via field.TetField --
      exact at arbitrary points, no grid resampling error
 

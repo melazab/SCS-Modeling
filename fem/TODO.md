@@ -65,7 +65,7 @@ have not been established for the current full dorsal/ventral models.
   identical solver tolerances and independent verification. Record CPU affinity,
   setup/solve/I/O time and peak memory; do not infer speedup from CPU allocation.
   The completed dorsal and ventral 16-basis workflows took 9,497.2 and 9,073.4 s
-  locally. See [measured poster runs](../docs/poster_fast_workflow.md).
+  locally.
 
 ## Planned remote work — not implemented
 

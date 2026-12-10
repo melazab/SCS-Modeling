@@ -15,9 +15,7 @@ is planned; the completed poster runs used the local workstation.
 | [`neuron/`](neuron/README.md) | representative Aβ, Aδ and C axons and cached-field coupling |
 | [`ansys/`](ansys/README.md) | historical MAPDL/SLURM experiments and shared tissue map |
 
-Start with the [poster workflow](../docs/poster_fast_workflow.md),
-[poster outline](../docs/poster_outline.md), and
-[post-poster roadmap](../fem/TODO.md). Install the requirements of the component
+Start with the [roadmap](../fem/TODO.md). Install the requirements of the component
 you use; FreeCAD and Elmer are separate native installations.
 
 ## Shared tissue definitions

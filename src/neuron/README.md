@@ -10,8 +10,7 @@ The immediate deliverable is the matched dorsal/ventral **FEM field comparison**
 not neuronal recruitment. The axon implementation remains available for later
 work; its software validation does not establish activation or analgesia in the
 poster models. Spatial material verification and mesh convergence are deferred
-until after the poster. See [the outline](../../docs/poster_outline.md) and
-[FEM roadmap](../../fem/TODO.md).
+until after the poster. See the [FEM roadmap](../../fem/TODO.md).
 
 ## Implemented
 
@@ -110,6 +109,5 @@ The doubling/bisection search assumes a monotonic local excitation bracket;
 it is not a general search for activation/block windows at extreme amplitudes.
 Recording locations and sealed-end effects must be checked for actual paths.
 
-[docs/neuron_plan.md](../../docs/neuron_plan.md) separates the near-term poster
-scope from later grant work. Remote SSH/SLURM remains a TODO. The simulator and
+Remote SSH/SLURM remains a TODO. The simulator and
 field adapter are command-line modules; a NEURON FreeCAD macro has not been added.

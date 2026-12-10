@@ -12,8 +12,7 @@ Engineering Data.
 documents contain the two poster configurations, each with two eight-contact
 leads. Mesh and solution artifacts live outside the documents under
 `fem/out/lead_runs`; normal GUI saves preserve references and montage settings.
-See the [poster workflow](../../docs/poster_fast_workflow.md) for verified run
-counts, timings and figure capture. The former single-anatomy-document workflow
+The former single-anatomy-document workflow
 below is historical where it conflicts with this section.
 
 Both poster side views were matched on September 30 using orthographic camera
