@@ -3,8 +3,7 @@
 ## September 30 scope update
 
 Both full poster geometries have now completed 16-contact background-inclusive
-Elmer runs; measured counts/timings are in the
-[poster workflow](../docs/poster_fast_workflow.md). The dated test counts and
+Elmer runs. The dated test counts and
 smaller-mesh results below are historical evidence, not new tests run today.
 Internal spatial classification verification and mesh convergence remain
 unestablished for the poster models and are deferred in [TODO.md](TODO.md).

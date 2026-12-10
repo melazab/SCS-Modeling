@@ -6,6 +6,8 @@ NBF_RADO-SCS/
 # Kept locally for Claude Code / HPC operational notes, deliberately not published
 # (repo is public; CLAUDE.md was stripped from history — see git-filter-repo run)
 CLAUDE.md
+# Other agents' instruction files, likewise local only.
+AGENTS.md
 
 # Raw MAPDL slice exports are large and regenerable from the .rst on Pioneer
 src/ansys/**/results/*_slice.csv
@@ -111,3 +113,11 @@ studies/normal_spine/quality/*.json
 studies/normal_spine/quality/*.log
 studies/normal_spine/quality/*.npz
 studies/normal_spine/layers/
+
+# docs/ holds local working notes. Only the reading list and the README's figures are tracked.
+docs/*
+!docs/resources.md
+!docs/figures/
+docs/figures/*
+!docs/figures/field_dorsal_vs_ventral.png
+!docs/figures/model_t6_t11.png

@@ -58,8 +58,7 @@ fem/.venv/bin/python fem/scripts/solve_lead.py RUN_DIR \
 Both 16-contact background-inclusive runs completed. Dorsal: 17,334,566 tets,
 9,497.2 s total, 15.576 GB sampled peak RSS, maximum independent residual
 7.103e-9. Ventral: 17,322,431 tets, 9,073.4 s, 15.688 GB peak, residual
-1.462e-8. Both used 14 MPI processes per contact. Exact run IDs and reports are
-in the [poster workflow](../docs/poster_fast_workflow.md).
+1.462e-8. Both used 14 MPI processes per contact.
 
 The dorsal native Elmer wall times sum to 8,000.93 s over 16 sequential contact
 solves; Hypre solution-stage times sum to 7,293.422 s within that total. The

@@ -7,7 +7,7 @@ MPI processes and solve memory budget. Older open panels may still show legacy
 local controls. These do not read FreeCAD's native Elmer preferences.
 With the HPC profile selected, mesh and solve jobs run on the cluster through
 SLURM and their results are fetched back.
-See [Job Manager](../docs/job_manager.md) and [TODO.md](TODO.md).
+See [TODO.md](TODO.md).
 
 Element preparation, sparse reference assembly and independent equation
 checks use bounded batches. Production solves avoid building a second global
@@ -22,8 +22,7 @@ validation and the preserved pre-Hypre installation.
 Both two-lead/16-contact poster models completed local background-inclusive
 Elmer solves: dorsal **17,334,566 tets / 9,497.2 s**, ventral
 **17,322,431 tets / 9,073.4 s**, each with 14 MPI processes. Mesh workflows took
-991.0 and 902.5 s respectively. See the [poster workflow](../docs/poster_fast_workflow.md)
-for run IDs, actual mesh controls, counts, residuals and matched-scale figures.
+991.0 and 902.5 s respectively.
 The GUI shows potential in volts; E-field requires gradient post-processing.
 Static matched figures are the immediate priority; animation and NEURON results
 are not required for this poster.
@@ -486,7 +485,7 @@ Eight solves are done, one per contact: +1 A into contact _i_, −1 A spread ove
 the outer boundary weighted by nodal area. Any zero-net-current montage is then
 a linear combination, V = Σ Iᵢ φᵢ, in which the boundary return cancels
 identically. The requested bipolar case is φ₃ − φ₅ at 1 A. This matches the
-shape of the contract in `docs/neuron_plan.md` chunk 3 (one φ per contact,
+shape of the NEURON stage's field contract (one φ per contact,
 explicit origin / spacing / shape / units) without pre-empting its unit
 convention: everything here is mm and volts, and the NEURON side converts once,
 to µm and mV, in its own `field.py`.
@@ -791,7 +790,7 @@ function is a second difference, and a P1 field is only C⁰ — its second
 derivative is a set of jumps at element faces. Near the contacts the signal
 (≈3.5×10⁶ V/m²) dominates easily, but 10–20 mm away, where d²V/ds² falls to
 ≈10⁵ V/m², sampling at 0.5 mm produces visible sign flips between adjacent
-points. This is the failure mode `docs/neuron_plan.md` predicts ("if it is
+points. This is the failure mode the NEURON plan predicts ("if it is
 noisy, the FEM grid is too coarse"), and it is not fixed by a finer _sampling_
 step — that makes it worse. The fixes, in order of preference: refine the cord
 mesh below the current 0.5 mm target; move to quadratic tetrahedra; or fit a
@@ -920,7 +919,6 @@ The macros now discover all Lead Designer leads in the active document, preserve
 lead/contact identity, and support matched total-current scaling. The Potential
 Visualizer includes editable waveform frequency (90 Hz default), phase width,
 assumed gap, phase snapshots, and a self-contained animation/PNG export viewer.
-See [poster workflow](../docs/poster_fast_workflow.md) for instructions and limits.
 
 ## SCS Job Manager
 
@@ -928,5 +926,4 @@ Open `SCS_JobManager.FCMacro` in FreeCAD to configure local mesh threads and
 Elmer resources and monitor jobs across models. Updated modeling macros use
 these shared execution profiles. The HPC profile (an SSH host plus sbatch
 options) runs Generate Mesh and Solve / Plot Field on the cluster and fetches
-the results back. See
-[Job Manager workflow and limitations](../docs/job_manager.md).
+the results back.

@@ -1,6 +1,6 @@
 """Sample the FEM potential at arbitrary points, and export a structured grid.
 
-Interface note for the NEURON stage (docs/neuron_plan.md chunk 3): this module
+Interface note for the NEURON stage (its field contract): this module
 deliberately matches that contract's shape -- origin / spacing / shape / one
 `phi` per contact / explicit units -- WITHOUT implementing its unit convention.
 Everything here is in the model's own units:
