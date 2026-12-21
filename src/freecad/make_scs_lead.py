@@ -260,7 +260,10 @@ def main():
     z_center = opt(argv, "--z-center", float, None)
     tag = opt(argv, "--tag", str, None)
 
-    corridor_path = os.path.join(HERE, "epidural_corridor.json")
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import anatomy                      # the session's anatomy set; its corridor, not always the extended model's
+    corridor_path = anatomy.data_file("epidural_corridor.json")
     corridor = json.load(open(corridor_path))
     if side not in corridor["sides"]:
         raise SystemExit("side must be dorsal or ventral")

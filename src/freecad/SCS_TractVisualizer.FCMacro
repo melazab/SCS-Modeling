@@ -50,6 +50,7 @@ except ImportError:                                     # pragma: no cover
 REPO = os.environ.get("SCS_MODELING_REPO",
                       os.path.expanduser("~/Projects/SCS-Modeling"))
 sys.path.insert(0, os.path.join(REPO, "src", "freecad"))
+import anatomy  # noqa: E402  (the session's anatomy set; the atlas is built on one cord)
 import scs_levels  # noqa: E402
 import scs_ui  # noqa: E402
 # Re-running a macro does not re-import its helpers: FreeCAD keeps the first
@@ -59,10 +60,15 @@ import importlib  # noqa: E402
 scs_levels = importlib.reload(scs_levels)
 scs_ui = importlib.reload(scs_ui)
 
-ATLAS = os.path.join(REPO, "fem", "out", "atlas")
+# the atlas built on the session's anatomy set's own cord (geometry_sets.py "atlas")
+ATLAS = os.path.join(REPO, anatomy.GS.SETS[anatomy.GEOMETRY]["atlas"] or os.path.join("fem", "out", "atlas"))
 BODIES = os.path.join(ATLAS, "tract_bodies")
 FIBRES = os.path.join(ATLAS, "fibers", "pilot")
-FIBRE_GROUP = "Fibres"
+ROOT_FIBRES = os.path.join(ATLAS, "fibers", "roots")   # src/atlas/place_root_fibers.py, where built
+FIBRE_GROUP = "Fibers"
+# one subgroup per fiber group, coloured as the recruitment plots (Okabe-Ito)
+FIBRE_SETS = (("dc", "Dorsal column", "#0072B2"), ("st", "Lateral spinothalamic", "#D55E00"),
+              ("dr", "Dorsal root", "#009E73"), ("vr", "Ventral root", "#CC79A7"))
 FIBRE_COLOUR = {"dc": "fasciculus gracilis",                     # a tract's colour per fibre set
                 "st": "spinal lemniscus (spinothalamic and spinoreticular tracts)"}
 OBJECT_NAME = "SCS_TractVisualizerDock"
@@ -121,6 +127,11 @@ def capital(s):
 
 
 class TractPanel(QtWidgets.QWidget):
+    def level_range(self):
+        """The atlas' levels, cranial to caudal ends (T6-T12 extended, T6-T11 normal)."""
+        ls = sorted(self.index["levels_s_mm"], key=lambda L: int(L[1:]))
+        return "%s–%s" % (ls[0], ls[-1])
+
     def __init__(self, doc):
         super().__init__()
         self.doc, self.doc_name = doc, doc.Name
@@ -161,7 +172,7 @@ class TractPanel(QtWidgets.QWidget):
         form.setLabelAlignment(QtCore.Qt.AlignRight)
         self.mode = scs_ui.Segmented(["Bodies", "Slices"], [
             "One continuous body per tract and side, blended between vertebrae",
-            "One thin slice per vertebra (T6–T12), each from that vertebra's own map"])
+            "One thin slice per vertebra (%s), each from that vertebra's own map" % self.level_range()])
         self.mode.changed.connect(lambda _i: self.refresh())
         form.addRow("Display", self.mode)
         self.side = scs_ui.Segmented(["Both", "Left", "Right"], [
@@ -211,7 +222,7 @@ class TractPanel(QtWidgets.QWidget):
         self.tree.itemChanged.connect(lambda *_a: self.apply_visibility())
         lay.addWidget(self.tree, 1)
 
-        h = scs_ui.hint("PAM50 atlas, T6–T12")
+        h = scs_ui.hint("PAM50 atlas, %s" % self.level_range())
         h.setToolTip(
             "Registration fits only the white/grey outline (RADO has no image contrast), so "
             "the layout inside the white matter is the atlas' prior.\n"
@@ -409,7 +420,10 @@ class TractPanel(QtWidgets.QWidget):
             if on and [round(x, 3) for x in vo.ShapeColor[:3]] != [round(x, 3) for x in rgb]:
                 vo.ShapeColor = rgb
         fg = self.doc.getObject(FIBRE_GROUP)
-        for o in (fg.Group if fg is not None else []):
+        members = [c for o in (fg.Group if fg is not None else []) for c in getattr(o, "Group", [o])]
+        for o in members:                               # the fibers, inside their groups' subgroups
+            if not hasattr(o, "TractSide"):
+                continue
             on = o.TractSide in sides
             if o.ViewObject.Visibility != on:
                 o.ViewObject.Visibility = on
@@ -419,15 +433,29 @@ class TractPanel(QtWidgets.QWidget):
             g = self.doc.getObject(FIBRE_GROUP)
             if g is not None:
                 for o in list(g.Group):
+                    for c in list(getattr(o, "Group", [])):
+                        self.doc.removeObject(c.Name)
                     self.doc.removeObject(o.Name)
                 self.doc.removeObject(g.Name)
             return
         with open(self.fib_index) as f:
             index = json.load(f)
+        fibres = [(FIBRES, fb) for fb in index["fibers"]]
+        roots = os.path.join(ROOT_FIBRES, "root_fibers.json")
+        if os.path.exists(roots):
+            with open(roots) as f:
+                fibres += [(ROOT_FIBRES, fb) for fb in json.load(f)["fibers"]]
         g = self.doc.addObject("App::DocumentObjectGroup", FIBRE_GROUP)
-        g.Label = "Fibres"
-        for fb in index["fibers"]:
-            with open(os.path.join(FIBRES, fb["name"] + ".json")) as f:
+        g.Label = "Fibers"
+        sub = {}
+        for tract, label, colour in FIBRE_SETS:
+            if any(fb["tract"] == tract for _d, fb in fibres):
+                sub[tract] = self.doc.addObject("App::DocumentObjectGroup", "Fibers_" + tract)
+                sub[tract].Label = "%s (%d)" % (label, sum(fb["tract"] == tract for _d, fb in fibres))
+                g.addObject(sub[tract])
+        colours = {t: c for t, _l, c in FIBRE_SETS}
+        for folder, fb in fibres:
+            with open(os.path.join(folder, fb["name"] + ".json")) as f:
                 pts = json.load(f)["points"]
             o = self.doc.addObject("Part::Feature", "Fibre")
             o.Label = fb["name"]
@@ -435,10 +463,11 @@ class TractPanel(QtWidgets.QWidget):
             for k, val in (("FibreTract", fb["tract"]), ("TractSide", fb["side"])):
                 o.addProperty("App::PropertyString", k, "Fibre")
                 setattr(o, k, val)
-            g.addObject(o)
+            sub[fb["tract"]].addObject(o)
             vo = o.ViewObject
             if vo is not None:
-                vo.LineColor = hex_rgb(self.info[FIBRE_COLOUR[fb["tract"]]][0])
+                vo.LineColor = vo.PointColor = hex_rgb(colours[fb["tract"]])   # vertices drawn black otherwise
+                vo.PointSize = 1
                 vo.LineWidth = 2
         self.doc.recompute()
         self.apply_visibility()
@@ -452,6 +481,14 @@ def show_panel():
     mw = FreeCADGui.getMainWindow()
     if doc is None:
         QtWidgets.QMessageBox.warning(mw, "Tract visualizer", "No active document.")
+        return None
+    problem = anatomy.document_mismatch(doc)
+    if problem is None and not anatomy.GS.SETS[anatomy.GEOMETRY]["atlas"]:
+        problem = ("The PAM50 tract atlas is registered to the extended model's cord "
+                   "(src/atlas/register_tracts.py); it has not been built for the %s, so its "
+                   "tracts would not sit in this cord." % anatomy.LABEL)
+    if problem:
+        QtWidgets.QMessageBox.warning(mw, "Tract visualizer", problem)
         return None
     try:
         panel = TractPanel(doc)

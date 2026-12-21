@@ -65,6 +65,23 @@ SETS = {
         build="src/extend/build_normal_set.sh"),
 }
 
+# Default FreeCAD model document per anatomy set (relative to ROOT). Kept outside
+# SETS so callers validating SETS's schema are unaffected.
+DEFAULT_DOCUMENTS = {
+    "normal_t6_t11_conformal": "NBF_RADO-SCS_model.FCStd",
+    "rado_up4_conformal": "NBF_RADO-SCS_extended.FCStd",
+    "rado": "NBF_RADO-SCS.FCStd",
+}
+
+
+def default_document(name):
+    """Absolute path to a set's default .FCStd document if present on disk, else None."""
+    rel = DEFAULT_DOCUMENTS.get(name)
+    if not rel:
+        return None
+    full = os.path.join(ROOT, rel)
+    return full if os.path.isfile(full) else None
+
 
 def selected(environ=None):
     """The set this process works on: SCS_GEOMETRY, or the default."""

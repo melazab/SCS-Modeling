@@ -1,0 +1,35 @@
+# Vertebral levels of the normal T6-T11 set (normal_t6_t11_conformal), for the Lead Designer: the z a dorsal (`levels`)
+# or ventral (`ventral_levels`) lead's contact array is centred at to sit at that level.
+# MEASURED by src/freecad/measure_levels.py from this set's labels.json, centreline and
+# epidural_corridor.json -- regenerate it, do not edit it. It replaces lead_defaults.yaml's
+# levels for this set (build_lead_config.parse_defaults_file). Names are the paper's:
+# RADO's three vertebrae are T9-T11. s is the arc length along the cord, from its caudal end.
+levels:
+  T6: 217.24      # s 173.0 mm, body between discs T5-T6 and T6-T7
+  T7: 191.73      # s 147.9 mm, body between discs T6-T7 and T7-T8
+  T8: 165.39      # s 122.1 mm, body between discs T7-T8 and T8-T9
+  T9: 138.51      # s 95.6 mm, body between discs T8-T9 and T9-T10
+  T10: 110.62     # s 67.9 mm, body between discs T9-T10 and T10-T11
+  T11: 81.14      # s 38.5 mm, body between discs T10-T11 and T11-T12
+  T5-T6_disc: 229.56 # s 185.2 mm, disc centroid
+  T6-T7_disc: 204.87 # s 160.8 mm, disc centroid
+  T7-T8_disc: 178.57 # s 135.0 mm, disc centroid
+  T8-T9_disc: 152.20 # s 109.1 mm, disc centroid
+  T9-T10_disc: 124.84 # s 82.0 mm, disc centroid
+  T10-T11_disc: 96.44 # s 53.8 mm, disc centroid
+  T11-T12_disc: 65.88 # s 23.1 mm, disc centroid
+
+ventral_levels:
+  T6: 215.53
+  T7: 190.90
+  T8: 165.37
+  T9: 139.18
+  T10: 111.84
+  T11: 82.78
+  T5-T6_disc: 227.45
+  T6-T7_disc: 203.57
+  T7-T8_disc: 178.18
+  T8-T9_disc: 152.57
+  T9-T10_disc: 125.81
+  T10-T11_disc: 97.89
+  T11-T12_disc: 67.66

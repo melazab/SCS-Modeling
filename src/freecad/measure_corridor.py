@@ -1,7 +1,8 @@
 """Measure the dorsal and ventral epidural corridors by ray casting.
 
 Run with FreeCAD (stdout is swallowed by freecadcmd, so results also go to a
-report file and to src/freecad/epidural_corridor.json):
+report file and to the set's epidural_corridor.json: src/freecad/ for the
+extended model, anatomy.DATA_DIR for any other set):
 
     freecadcmd src/freecad/measure_corridor.py
     MEASURE_CORRIDOR_ARGS="--step 2" freecadcmd src/freecad/measure_corridor.py
@@ -156,9 +157,16 @@ def extend_single(mesh, x, stations, step, z_stop, direction):
 
 
 def intervals(mesh, x, z):
-    """Material intervals along +Y through (x, ., z), as (y_in, y_out, thickness)."""
+    """Material intervals along +Y through (x, ., z), as (y_in, y_out, thickness).
+
+    A hit outside the mesh's own bounding box is not a crossing: foraminate
+    reports one for a near-degenerate facet the line runs along, and that one
+    extra hit shifts every entry/exit pair after it (normal T6-T11 set: 69 of
+    5271 rays, e.g. z 85.5 read as 183 mm of ventral fat; none in the extended
+    set or RADO's own)."""
     hits = mesh.foraminate((x, 0.0, z), (0.0, 1.0, 0.0))
-    ys = sorted(v[1] for v in hits.values())
+    bb = mesh.BoundBox
+    ys = sorted(v[1] for v in hits.values() if bb.YMin - 1e-6 <= v[1] <= bb.YMax + 1e-6)
     return [(ys[i], ys[i + 1], ys[i + 1] - ys[i]) for i in range(0, len(ys) - 1, 2)]
 
 
@@ -197,7 +205,8 @@ def main():
 
     if len(rows) < degree + 2:
         lines.append("\nToo few clean slices (%d) to fit." % len(rows))
-        open(os.path.join(HERE, "corridor_report.txt"), "w").write("\n".join(lines))
+        os.makedirs(anatomy.DATA_DIR, exist_ok=True)
+        open(anatomy.data_file("corridor_report.txt"), "w").write("\n".join(lines))
         return
 
     # THE STATIONS ARE THE RESULT. RADO's own canal (z 61-159) was one cubic
@@ -224,6 +233,18 @@ def main():
 
     for side in ("dorsal", "ventral"):
         raw = [(r["z"], r["%s_centre" % side], r["%s_thickness" % side]) for r in rows]
+        # A ray through the canal's oblique END CAP can still cross exactly two
+        # intervals, one of them not the channel: the whole end of the fat, or
+        # a graze along the cap (normal T6-T11 set, caudal end: 11 mm dorsal and
+        # 0.00 mm ventral, against channels of 2.3 and 1.6 mm). One such slice
+        # bends every local fit near it, so a slice more than twice, or less
+        # than half, the side's median thickness is not taken as the channel.
+        t_med = sorted(t for _z, _c, t in raw)[len(raw) // 2]
+        odd = [st for st in raw if not 0.5 * t_med <= st[2] <= 2.0 * t_med]
+        if odd:
+            raw = [st for st in raw if 0.5 * t_med <= st[2] <= 2.0 * t_med]
+            lines.append("%s: %d slice(s) dropped as end caps, not channel (z %s; thickness outside "
+                         "0.5-2 x median %.2f mm)" % (side, len(odd), ", ".join("%.1f" % st[0] for st in odd), t_med))
         # past the ends of the two-channel run, where only this channel remains
         up = extend_single(epi, MIDLINE_X, raw, step, bb.ZMax, +1)
         down = extend_single(epi, MIDLINE_X, raw, step, bb.ZMin, -1)
@@ -263,9 +284,11 @@ def main():
                   % (s["thickness_min_mm"], s["thickness_min_at_z"], s["thickness_median_mm"]),
                   "   widest lead that fits: %.2f mm" % s["thickness_min_mm"]]
 
-    json.dump(out, open(os.path.join(HERE, "epidural_corridor.json"), "w"), indent=2)
-    lines += ["", "wrote src/freecad/epidural_corridor.json"]
-    open(os.path.join(HERE, "corridor_report.txt"), "w").write("\n".join(lines) + "\n")
+    # the set's own copy (anatomy.data_file): src/freecad/ for the extended model
+    os.makedirs(anatomy.DATA_DIR, exist_ok=True)
+    json.dump(out, open(anatomy.data_file("epidural_corridor.json"), "w"), indent=2)
+    lines += ["", "wrote %s" % os.path.relpath(anatomy.data_file("epidural_corridor.json"), anatomy.REPO)]
+    open(anatomy.data_file("corridor_report.txt"), "w").write("\n".join(lines) + "\n")
     sys.stdout.write("\n".join(lines) + "\n")
 
 

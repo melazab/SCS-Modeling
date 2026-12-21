@@ -119,8 +119,9 @@ if HERE not in sys.path:
 import anatomy  # noqa: E402
 
 STL_DIR = anatomy.STL_DIR
-DEFAULT_JSON = os.path.join(HERE, "foraminal_corridors.json")
-DEFAULT_REPORT = os.path.join(HERE, "foramen_report.txt")
+# the set's own copies (anatomy.data_file): src/freecad/ for the extended model
+DEFAULT_JSON = anatomy.data_file("foraminal_corridors.json")
+DEFAULT_REPORT = anatomy.data_file("foramen_report.txt")
 
 # Cross-section below which the block is tapering to its edge rather than
 # offering a channel; see "USABLE RANGE" above. A DRG lead is 1.2-1.3 mm, so
@@ -461,6 +462,9 @@ def neural_neighbours(corridor_bb):
 
 
 def main():
+    if not anatomy.DRG_LEADS:
+        raise SystemExit("no DRG corridors on the %s: its ganglia are not copies of RADO's by the "
+                         "extended model's level step (fem/scripts/geometry_sets.py, drg_leads)" % anatomy.LABEL)
     argv = shlex.split(os.environ.get("MEASURE_FORAMEN_ARGS", ""))
 
     def opt(name, cast, default):

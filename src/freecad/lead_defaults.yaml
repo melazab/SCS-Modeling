@@ -103,7 +103,7 @@ max_leads_per_type: 2
 # independent derivations agreeing to 0.6 mm.
 #
 # THE CAVEAT: those disc names imply the three vertebral bodies here are T10,
-# T11 and T12. The paper and CLAUDE.md describe the model as T9-T11, and RADO's
+# T11 and T12. The RADO paper (Khadka et al. 2020) describes the model as T9-T11, and RADO's
 # own filename prefix is "T8-10". All three disagree, and nothing in the geometry
 # can settle it -- there is no C2 to count down from. So the level names below
 # are RADO's disc names taken at face value, and if you are comparing against a

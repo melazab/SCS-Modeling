@@ -229,14 +229,20 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 DEFAULTS_YAML = os.path.join(HERE, "lead_defaults.yaml")
-DEFAULT_CORRIDOR = os.path.join(HERE, "epidural_corridor.json")
-DEFAULT_FORAMEN = os.path.join(HERE, "foraminal_corridors.json")
 DEFAULT_OUT = os.path.join(HERE, "generated_leads")
 DEFAULT_REPORT = os.path.join(HERE, "build_lead_config_report.txt")
 
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import anatomy  # noqa: E402
+
+# What was measured on the anatomy (anatomy.py): src/freecad/ itself for the
+# extended model and RADO's own, the set's own directory for any other set.
+DEFAULT_CORRIDOR = anatomy.data_file("epidural_corridor.json")
+DEFAULT_FORAMEN = anatomy.data_file("foraminal_corridors.json")
+# A set's own vertebral levels, laid over lead_defaults.yaml's (see
+# parse_defaults_file). The extended model's are in lead_defaults.yaml itself.
+SET_LEVELS_FILE = "lead_levels.yaml"
 
 # The anatomy every check reads, from disk -- never from the open document.
 # Default: the extended T6-T12 model as separate bodies (anatomy.py).
@@ -427,6 +433,35 @@ def parse_defaults_file(path=None):
         2   key: value          a scalar in the section
     """
     path = path or DEFAULTS_YAML
+    top = _parse_sections(path)
+    for required in ("defaults", "levels"):
+        if required not in top:
+            raise ValueError("%s: no %r section" % (path, required))
+    top.setdefault("epidural_defaults", {})
+    top.setdefault("drg_defaults", {})
+    top.setdefault("ventral_levels", {})
+    # THE LEVELS BELONG TO THE ANATOMY. A set other than the extended model
+    # (anatomy.py) keeps its own vertebral levels, measured on its own canal, in
+    # its lead data directory; they replace lead_defaults.yaml's, and the set may
+    # move the default lead position with them. The starting values stay common.
+    own = anatomy.data_file(SET_LEVELS_FILE)
+    if os.path.isfile(own):
+        levels = _parse_sections(own)
+        if "levels" not in levels:
+            raise ValueError("%s: no 'levels' section" % own)
+        top["levels"] = levels["levels"]
+        top["ventral_levels"] = levels.get("ventral_levels", {})
+        top["epidural_defaults"].update(levels.get("epidural_defaults", {}))
+        path = own
+    extra = sorted(set(top["ventral_levels"]) - set(top["levels"]))
+    if extra:
+        raise ValueError("%s: ventral_levels names %s, which `levels` does not" % (path, ", ".join(extra)))
+    top.setdefault("max_leads_per_type", DEFAULT_MAX_LEADS_PER_TYPE)
+    return top
+
+
+def _parse_sections(path):
+    """The two-level grammar parse_defaults_file() describes, for one file."""
     top, section = {}, None
     for n, raw in enumerate(open(path), 1):
         line = raw.rstrip("\n")
@@ -458,17 +493,6 @@ def parse_defaults_file(path=None):
             section[key] = scalar(rest)
         else:
             raise ValueError("%s:%d: unexpected indent %d" % (path, n, indent))
-
-    for required in ("defaults", "levels"):
-        if required not in top:
-            raise ValueError("%s: no %r section" % (path, required))
-    top.setdefault("epidural_defaults", {})
-    top.setdefault("drg_defaults", {})
-    top.setdefault("ventral_levels", {})
-    extra = sorted(set(top["ventral_levels"]) - set(top["levels"]))
-    if extra:
-        raise ValueError("%s: ventral_levels names %s, which `levels` does not" % (path, ", ".join(extra)))
-    top.setdefault("max_leads_per_type", DEFAULT_MAX_LEADS_PER_TYPE)
     return top
 
 
@@ -562,6 +586,12 @@ def resolve_lead(cfg, entry, index=1, of=1, overrides=None):
     ovr = {k: v for k, v in (overrides or {}).items() if v is not None}
 
     kind = lead_type(cfg["defaults"], entry, ovr)
+    if kind == "drg" and not anatomy.DRG_LEADS:
+        raise ValueError(
+            "DRG leads are not available on the %s. A DRG lead is RADO's own, carried from "
+            "RADO's ganglion to the target by the extended model's exact level step; this "
+            "set re-bends the column, so that step does not hold and the lead would not sit "
+            "beside its ganglion." % anatomy.LABEL)
     type_defaults = cfg["drg_defaults"] if kind == "drg" else cfg["epidural_defaults"]
     layers = [cfg["defaults"], type_defaults, entry, ovr]
 

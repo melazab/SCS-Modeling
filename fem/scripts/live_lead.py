@@ -14,16 +14,16 @@ import struct
 import numpy as np
 
 import config as C
+import geometry_sets
 
 # 2026-09-14 CORRECTION: this used to be a hardcoded constant (N_CONTACTS =
 # 8) that find_live_lead() enforced as the ONLY acceptable contact count,
 # and tessellate_lead_arrays()/fingerprint_from_arrays()/write_stls() all
 # looped range(1, N_CONTACTS + 1) instead of over whatever contacts the
-# live lead actually had. That is exactly the bug Mohamed hit: he built a
-# real 4-contact lead in Lead Designer (whose own "Contacts" spinbox
-# already supports an arbitrary count) and got "Lead 1 has 4/8 contacts --
-# the FEM pipeline only supports an 8-contact lead" -- a limitation of
-# THIS file, not of Lead Designer or of the FEM physics (config.ORDER/
+# live lead actually had. Building a 4-contact lead in Lead Designer (whose
+# own "Contacts" spinbox already supports an arbitrary count) previously failed
+# with "Lead 1 has 4/8 contacts -- the FEM pipeline only supports an 8-contact
+# lead" -- a limitation of THIS file, not of Lead Designer or of the FEM physics (config.ORDER/
 # assign_and_solve.solve_basis_fields()/scs_montage.py are now all generic
 # over N too; see their own docstrings). Every function below now derives N
 # from the live lead's OWN discovered contacts (find_live_lead()'s
@@ -50,6 +50,10 @@ class LiveLeadStatus:
     NONE = "none"
     MULTIPLE = "multiple"
     WRONG_SHAPE = "wrong_shape"
+    # The document shows a different anatomy set than the one currently configured
+    # for meshing and solving (config.GEOMETRY, read from disk): its lead was
+    # placed in that anatomy, so meshing it here would put it in the wrong model.
+    WRONG_ANATOMY = "wrong_anatomy"
 
 
 def find_live_lead(doc):
@@ -62,6 +66,9 @@ def find_live_lead(doc):
     if doc is None:
         return dict(status=LiveLeadStatus.NONE,
                     reason="No document open -- place a lead with Lead Designer first.")
+    mismatch = geometry_sets.document_mismatch(doc, C.GEOMETRY)
+    if mismatch:
+        return dict(status=LiveLeadStatus.WRONG_ANATOMY, reason=mismatch)
 
     contacts_by_lead = {}
     insulators_by_lead = {}
@@ -288,7 +295,7 @@ def save_report(run_dir, name, report):
 
 def load_report(run_dir, name):
     """The report saved by save_report(), or None if this run_dir predates
-    this caching mechanism (e.g. a mesh.npz written before this session) --
+    this caching mechanism (e.g. a legacy mesh.npz) --
     callers fall back to a generic 'cached' status rather than crashing on
     a missing file that isn't actually required for correctness (the .npz
     files are what downstream code reads)."""
@@ -333,16 +340,24 @@ def mesh_ready(run_dir):
 
 
 def solution_signature(run_dir, background=False):
-    """artifacts.solution_signature(), also when mesh.npz is on the cluster:
-    its manifest's sha256 is the same file_hash() of the same file."""
+    """artifacts.solution_signature() (or case_basis.case_signature() for a case
+    run), also when mesh.npz is on the cluster: its manifest's sha256 is the
+    same file_hash() of the same file."""
     import artifacts
+    import case_basis
     mesh = os.path.join(run_dir, 'mesh.npz')
     if os.path.isfile(mesh):
-        return artifacts.solution_signature(run_dir, background)
-    with open(mesh + '.manifest.json') as f:
-        sha = json.load(f)['sha256']
-    return artifacts.digest(dict(model=artifacts.model_signature('solve'), mesh=sha,
-                                 background=bool(background)))
+        base = artifacts.solution_signature(run_dir, background)
+    else:
+        with open(mesh + '.manifest.json') as f:
+            sha = json.load(f)['sha256']
+        base = artifacts.digest(dict(model=artifacts.model_signature('solve'), mesh=sha,
+                                     background=bool(background)))
+    cases = case_basis.read_cases(run_dir)
+    if cases is None:
+        return base
+    return artifacts.digest(dict(solution=base, cases=cases,
+                                 solver=artifacts.file_hash(case_basis.SOLVER)))
 
 
 def field_ready(run_dir, background=False):

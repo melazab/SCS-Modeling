@@ -23,7 +23,7 @@ def geometry(contact_stl=None, insulator_stl=None, factor=1.0):
     for region, classes in REGION_CLASSES.items():
         pieces = []
         for cls in classes:
-            for path in C.TISSUE_BODIES[cls]:
+            for path in C.TISSUE_BODIES.get(cls, ()):    # a set may have none of a class (normal: no vessels)
                 v, t = read_stl(path)
                 bounds.extend((v.min(0), v.max(0)))
                 pieces.append(densify(v, t, TARGET[region] * factor))

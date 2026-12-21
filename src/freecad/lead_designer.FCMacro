@@ -229,12 +229,12 @@ class LeadPage(QtWidgets.QWidget):
         # them.
         #
         # An earlier version omitted the five rows entirely on a DRG page, on
-        # the reasoning that a greyed-out spinbox still reads as "a setting,
-        # just not now". Mohamed asked for the opposite and he is right: with
+        # the reasoning that a grayed-out spinbox still reads as "a setting,
+        # just not now". Keeping them visible but disabled is clearer: with
         # the rows absent, the only way to find out what RADO's lead actually
         # IS was to read a sentence, and the only way to discover the values
         # were fixed was to try to set one and get an error back. Showing the
-        # real numbers, greyed out, answers both questions before they are
+        # real numbers, grayed out, answers both questions before they are
         # asked. Errors are a bad way to teach an interface's rules.
         #
         # The values come from RADO's meshes via show_hardware(), never from a
@@ -306,7 +306,7 @@ class LeadPage(QtWidgets.QWidget):
             # the left -- rostral is rostral at every ganglion, even though
             # reaching a right one involved a reflection. Zero on all three
             # means "exactly where RADO put it relative to its ganglion", which
-            # is the placement Mohamed called correct, so zero is the default
+            # is the verified reference placement, so zero is the default
             # and any other value is a deliberate departure from it.
             self.lateral_offset = self.spin(
                 "Slide the lead along the root. Positive is further OUT "
@@ -548,6 +548,17 @@ class LeadDesigner(QtWidgets.QWidget):
         outer.setContentsMargins(6, 6, 6, 6)
         outer.setSpacing(6)
 
+        # -- which anatomy the checks read: the session's set on disk, never
+        # the document (anatomy.py). Named only when it is not the usual one.
+        anat = blc.anatomy
+        if anat.GEOMETRY != anat.GS.DEFAULT:
+            hint = QtWidgets.QLabel("Anatomy: %s" % anat.LABEL)
+            hint.setWordWrap(True)
+            hint.setStyleSheet("color: gray;")
+            hint.setToolTip("Every check reads this set's STLs from disk (%s), chosen by "
+                            "SCS_GEOMETRY when FreeCAD started." % anat.STL_DIR)
+            outer.addWidget(hint)
+
         # -- the leads ----------------------------------------------------
         add = QtWidgets.QHBoxLayout()
         add.addWidget(QtWidgets.QLabel("Add lead:"))
@@ -557,6 +568,10 @@ class LeadDesigner(QtWidgets.QWidget):
             btn.setToolTip("Add a %s lead to the set. At most %d of each type."
                            % (TYPE_WORDS[kind].lower(), self.max_per_type))
             btn.clicked.connect(lambda _c=False, k=kind: self.add_lead(k))
+            if kind == "drg" and not blc.anatomy.DRG_LEADS:
+                btn.setToolTip("No DRG leads on the %s: RADO's DRG lead is carried to a "
+                               "ganglion by the extended model's level step, which this set "
+                               "does not keep." % blc.anatomy.LABEL)
             add.addWidget(btn)
             self.add_buttons[kind] = btn
         self.btn_remove = QtWidgets.QPushButton("Remove this lead")
@@ -643,7 +658,8 @@ class LeadDesigner(QtWidgets.QWidget):
         for i, page in enumerate(self.pages(), start=1):
             self.tabs.setTabText(i - 1, "%d  %s" % (i, TYPE_WORDS[page.kind]))
         for kind, btn in self.add_buttons.items():
-            btn.setEnabled(self.count_of(kind) < self.max_per_type)
+            btn.setEnabled(self.count_of(kind) < self.max_per_type
+                           and (kind != "drg" or self.blc.anatomy.DRG_LEADS))
         self.btn_remove.setEnabled(self.tabs.count() > 1)
 
     # A recovered z_center is a measured number, but it usually lands on a
@@ -794,8 +810,23 @@ class LeadDesigner(QtWidgets.QWidget):
             "background: %s; color: %s; border-radius: 3px; font-weight: bold;"
             % (bg, fg))
 
+    def anatomy_problem(self):
+        """Why the active document cannot take this session's leads, or None.
+
+        The checks read the session's anatomy from disk, so a document that
+        DECLARES another set in its metadata (fem/scripts/geometry_sets.py)
+        would get a lead fitted to anatomy it does not contain."""
+        doc = FreeCAD.ActiveDocument
+        return self.blc.anatomy.document_mismatch(doc) if doc is not None else None
+
     def check(self):
         """Run the validation and show it. See the docstring on why this blocks."""
+        problem = self.anatomy_problem()
+        if problem:
+            self.outcome = None
+            self.set_banner("FAIL", "This document is another anatomy")
+            self.detail.setPlainText(problem)
+            return
         try:
             leads = self.resolve()
         except Exception as exc:
@@ -927,6 +958,12 @@ class LeadDesigner(QtWidgets.QWidget):
         doc = FreeCAD.ActiveDocument
         if doc is None:
             self.status.setText("No active document to put the leads in.")
+            return False
+        problem = self.anatomy_problem()
+        if problem:
+            self.set_banner("FAIL", "This document is another anatomy")
+            self.detail.setPlainText(problem)
+            self.status.setText("Not shown: the document shows another anatomy.")
             return False
         outcome = self.need_outcome()
         if outcome is None or not any(self.blc.is_built(r) for r in outcome["leads"]):

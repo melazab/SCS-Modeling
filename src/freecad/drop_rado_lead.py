@@ -43,7 +43,9 @@ frame, and they come back into any open document in one click --
 build_lead_config.preview_rado_lead() imports them with no transform, into their
 own group, as a disposable overlay:
 
-    import sys; sys.path.insert(0, "/home/mohamed/Projects/SCS-Modeling/src/freecad")
+    import os, sys
+    repo = os.environ.get("SCS_MODELING_REPO", "/path/to/SCS-Modeling")
+    sys.path.insert(0, os.path.join(repo, "src", "freecad"))
     import build_lead_config as blc
     blc.preview_rado_lead(FreeCAD.ActiveDocument, colours=blc.lead_colours())
     blc.clear_rado_lead(FreeCAD.ActiveDocument)      # and back again
@@ -80,7 +82,9 @@ in it -- all 245 tissue colours and transparencies -- is dropped silently
 main() refuses outright unless FreeCAD.GuiUp is true.
 
     # in FreeCAD's Python console, with NBF_RADO-SCS.FCStd open:
-    import sys; sys.path.insert(0, "/home/mohamed/Projects/SCS-Modeling/src/freecad")
+    import os, sys
+    repo = os.environ.get("SCS_MODELING_REPO", "/path/to/SCS-Modeling")
+    sys.path.insert(0, os.path.join(repo, "src", "freecad"))
     import drop_rado_lead; drop_rado_lead.main()
 
     # dry run, no FreeCAD needed, reports the plan and touches nothing:
