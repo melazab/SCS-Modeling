@@ -153,6 +153,18 @@ class Rulers:
         xs = [r["x"] for r in self.levels]
         return float(np.interp(x, xs, [r[key] for r in self.levels]))
 
+    def cord_size(self, x):
+        """Cord (width_mm, depth_mm) at vertebral position x from anatomy_spec.toml
+        [cord.size] (per-level table when width_mm/depth_mm are declared, else PAM50)."""
+        cs = self.spec["cord"]["size"]
+        if "width_mm" in cs and "depth_mm" in cs:
+            lvls = sorted([k for k in cs["width_mm"] if k in VERT_ORDER], key=VERT_ORDER.index)
+            xs = [VERT_ORDER.index(k) + 0.5 for k in lvls]
+            w = float(np.interp(x, xs, [float(cs["width_mm"][k]) for k in lvls]))
+            d = float(np.interp(x, xs, [float(cs["depth_mm"][k]) for k in lvls]))
+            return w, d
+        return self.pam50(x, "cord_w"), self.pam50(x, "cord_d")
+
     def pam50_sac_shape(self, x):
         """PAM50 mean sac contour of the nearest level, normalized to its bounding box."""
         r = min(self.levels, key=lambda r: abs(r["x"] - x))
@@ -383,14 +395,16 @@ def canal_section(spec, rulers, x, cord, n=288, ventral_wall=None, bone_polar=No
     top, bot = C[:, 1].max(), C[:, 1].min()
     dcsf = rulers.dorsal_csf(x)
     vcsf = rulers.pam50(x, "vcsf") if cn["ventral_csf"]["source"] == "pam50" else cn["ventral_csf"]["value"]
+    vmin = cn["ventral_csf"]["min_mm"]["value"]
+    vcsf = max(vcsf, vmin)
     t_dura = cn["dura_thickness_mm"]["value"]
     e_d, e_v = cn["epidural"]["dorsal_mm"]["value"], cn["epidural"]["ventral_mm"]["value"]
     e_v_full = e_v
+    bone_gives_way = bool(cn["epidural"].get("ventral_bone_gives_way", {}).get("value"))
     if ventral_wall is not None:
         # in front of the cord the bone sets the room: the ventral CSF gives way first (down to its
         # minimum), then the ventral epidural; the canal then never cuts the backs of bodies and discs
         room = bot - ventral_wall
-        vmin = cn["ventral_csf"]["min_mm"]["value"]
         vcsf = min(vcsf, max(vmin, room - t_dura - e_v))
         e_v = max(room - t_dura - vcsf, 0.3)
     sac_w = rulers.pam50(x, "sac_w")
@@ -402,8 +416,9 @@ def canal_section(spec, rulers, x, cord, n=288, ventral_wall=None, bone_polar=No
     if bone_polar is not None:
         # fit the front half of the sac to the bodies and discs: wherever its dura would reach the bone,
         # pull it in, leaving the ventral epidural corridor on the midline and 0.3 mm at the sides, and at
-        # least 0.4 mm of CSF around the cord (the backs of bodies and discs are concave, so a midline fit
-        # alone let the dura clip their corners)
+        # least `csf_floor` of CSF around the cord (the backs of bodies and discs are concave, so a midline
+        # fit alone let the dura clip their corners). When ventral_bone_gives_way is enabled, keep the
+        # full ventral CSF floor (vmin) and let the bony canal yield to the epidural space.
         th_b, R_b = bone_polar
         th = np.arctan2(S[:, 1], S[:, 0])
         r = np.hypot(S[:, 0], S[:, 1])
@@ -411,7 +426,8 @@ def canal_section(spec, rulers, x, cord, n=288, ventral_wall=None, bone_polar=No
         sector = (th < -np.radians(15)) & (th > -np.radians(165)) & np.isfinite(Rb)
         e_min = 0.3 + (e_v - 0.3) * np.cos(th + np.pi / 2) ** 2
         r_cord = np.array([float(np.interp(t_, np.arctan2(C[:, 1], C[:, 0]), np.hypot(C[:, 0], C[:, 1]), period=2 * np.pi)) for t_ in th])
-        r_lim = np.maximum(Rb - t_dura - e_min, r_cord + 0.4)
+        csf_floor = vmin if bone_gives_way else 0.4
+        r_lim = np.maximum(Rb - t_dura - e_min, r_cord + csf_floor)
         deficit = np.where(sector, np.maximum(r - r_lim, 0.0), 0.0)
         from scipy.ndimage import gaussian_filter1d, maximum_filter1d
         deficit = gaussian_filter1d(maximum_filter1d(deficit, 9, mode="wrap"), 3.0, mode="wrap")
@@ -448,9 +464,8 @@ def textbook(spec):
 
 def section(spec, rulers, hist, x, ventral_wall=None, bone_polar=None, tpl=None):
     """Everything at vertebral position x. With cord.shape.source = "textbook" (and tpl, a CordTemplate) the cord
-    is Fig. 9-4's shape at PAM50's size and gray fraction; otherwise the histology blend."""
-    W = rulers.pam50(x, "cord_w")
-    D = rulers.pam50(x, "cord_d")
+    is Fig. 9-4's shape at the spec's cord_size (Frostell 2016 or PAM50) and PAM50's gray fraction."""
+    W, D = rulers.cord_size(x)
     seg = rulers.segment(x)
     if spec["cord"]["shape"].get("source") == "textbook":
         c = cord_section_textbook(spec, tpl or textbook(spec), W, D, rulers.pam50(x, "gm_frac"), seg)

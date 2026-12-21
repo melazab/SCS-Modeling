@@ -16,19 +16,20 @@
 
 [meta]
 title = "Normal thoracic spine T6-T11 (RADO-SCS extended)"
-version = 1
-date = "2026-11-24"
+version = 2
+date = "2026-12-21"
 builders = ["src/extend/normal_spine.py (column)", "src/extend/cord_section.py + build_canal.py (cord, canal)",
             "src/extend/conform.py (partition)", "src/extend/audit_set.py (acceptance)"]
 
 [sources]
 cramer = "Cramer GD, Darby SA. Clinical Anatomy of the Spine, Spinal Cord, and ANS, 3rd ed. Elsevier/Mosby, 2014 (book page numbers)"
 nolte = "Nolte J. The Human Brain, 5th ed. Mosby, 2002: myelin-stained sections reproduced as Cramer Fig. 9-6"
+frostell = "Frostell A, Hakim R, Thelin EP, Mattsson P, Svensson M. A review of the segmental diameter of the healthy human spinal cord. Front Neurol 2016;7:238 (doi:10.3389/fneur.2016.00238)"
 pam50 = "De Leener B, et al. PAM50: unbiased multimodal template of the brainstem and spinal cord. NeuroImage 2018;165:170-179 (SCT 7.3 data); spinal levels from Frostell 2016 / Cadotte 2015"
 busscher = "Busscher I, et al. Comparative anatomical dimensions of the complete human and porcine spine. Eur Spine J 2010;19:1104-1114, Table 3 (6 male cadavers, 72 y, CT)"
 singh = "Singh R, et al. Morphometric measurements of cadaveric thoracic spine in Indian population. 2011 (vertebral body widths)"
-hines = "Patient MRI dorsal CSF (SCS candidates), recorded 2026-11-23; probably Hines et al., Thoracic canal morphology on preoperative MRI in SCS patients, Pain Pract 2024 -- values to be checked against the full text"
-holsheimer = "Holsheimer J, et al. MR assessment of the normal position of the spinal cord in the spinal canal. AJNR 1994;15:951-959 (dorsal CSF 4.0-8.5 mm at T5-T6)"
+hines = "Hines et al., Thoracic canal morphology on preoperative MRI in SCS patients (provisional reference replaced by Holsheimer 1994)"
+holsheimer = "Holsheimer J, den Boer JA, Struijk JJ, Rozeboom AR. MR assessment of the normal position of the spinal cord in the spinal canal. AJNR 1994;15(5):951-959 (dorsal CSF 4.0-8.5 mm at T5-T6, ~5.0 mm at T8, 2.0-6.0 mm at T11; ventral CSF ~2.0-2.5 mm thoracic)"
 rado = "Khadka N, et al. Realistic anatomically detailed open-source spinal cord stimulation (RADO-SCS) model. J Neural Eng 2020;17:026033"
 
 # ------------------------------------------------------------------ levels
@@ -73,10 +74,12 @@ reason = "the exact map bends small bodies up to 1.6 mm (vessels) and 1.2 mm (ro
 
 # ------------------------------------------------------------------ cord
 [cord.size]
-value = "PAM50 mean cord outline per vertebral level: width and depth from the level's mean contour, linear between level centres"
-source = "pam50"
-rule = "in vivo size; agrees with the histology (T10: 8.3 x 6.5 mm) within 0.5 mm, unlike Kameyama's 7.4 x 5.0 mm (p. 86, fixed cadavers) and RADO's 8.2 x 4.9 mm"
-status = "provisional (in vivo vs Kameyama)"
+value = "Frostell 2016 population-mean transverse (ML) and anteroposterior (AP) cord diameters per vertebral level, linearly interpolated between level centers"
+source = "frostell"
+rule = "in vivo population meta-analysis (Frostell 2016) avoids PAM50's T11 lateral taper (7.6 mm vs 8.6 mm) and T7-T8 AP thinning (5.8 mm vs 6.3-6.4 mm)"
+status = "decided (2026-12-21)"
+width_mm = { T5 = 8.5, T6 = 8.4, T7 = 8.4, T8 = 8.4, T9 = 8.5, T10 = 8.5, T11 = 8.6, T12 = 9.0 }
+depth_mm = { T5 = 6.4, T6 = 6.3, T7 = 6.3, T8 = 6.4, T9 = 6.5, T10 = 6.6, T11 = 6.7, T12 = 7.0 }
 pam50_area_mm2 = { T6 = 34.0, T7 = 34.8, T8 = 35.8, T9 = 37.0, T10 = 37.5, T11 = 37.2 }
 
 [cord.shape]
@@ -125,18 +128,18 @@ min_white_mm = { value = 0.30, rule = "no gray within 0.30 mm of the surface exc
 
 # ------------------------------------------------------------------ canal
 [canal.dorsal_csf]
-# [vertebra, fraction of that vertebra (0 = its lower disc), mm]; linear between, end slopes extrapolated
-points = [["T8", 0.0, 3.35], ["T10", 0.0, 2.83]]
-source = "hines"
-rule = "dorsal CSF is the geometry SCS thresholds depend on most; a per-patient mean in SCS candidates wins over PAM50's template boundary (4.0-5.0 mm at T6-T10, likely widened by averaging) -- Holsheimer 1994 (4.0-8.5 mm at T5-T6) sides with PAM50 at mid-thoracic levels"
-alternative = "PAM50: T6 5.0, T7 4.5, T8 4.5, T9 4.0, T10 4.0, T11 3.5 mm"
-status = "provisional (citation to verify)"
+# [vertebra, fraction of that vertebra (0 = lower disc, 0.5 = mid-body), mm]; linear between, end slopes extrapolated
+points = [["T6", 0.5, 5.5], ["T8", 0.5, 5.0], ["T11", 0.5, 4.0]]
+source = "holsheimer"
+rule = "dorsal CSF is the primary geometric driver of SCS thresholds; mid-T8 = 5.0 mm interpolated between Holsheimer 1994 T5-T6 (4.0-8.5 mm) and T11 (2.0-6.0 mm)"
+alternative = "PAM50: T6 5.0, T7 4.5, T8 4.5, T9 4.0, T10 4.0, T11 3.5 mm; previous provisional Hines fit: T8 3.48 mm"
+status = "decided (2026-12-21)"
 
 [canal.ventral_csf]
 source = "pam50"
-min_mm = { value = 1.0, status = "provisional", rule = "PAM50's ventral CSF does not fit RADO's bony canal (2.8-3.4 mm from the cord's front to the backs of the bodies and discs): it is reduced to the room left after the dura and the 1.7 mm ventral epidural, never below this; then the ventral epidural thins. The canal no longer cuts the bodies and discs (it scooped the disc backs)" }
-value = "PAM50 per level (T6 1.5, T7-T8 2.5, T9-T10 3.0, T11 4.5 mm on the voxel grid; sub-voxel from the mean contours)"
-status = "provisional"
+min_mm = { value = 2.0, source = "holsheimer", status = "decided (2026-12-21)", rule = "floor of 2.0 mm avoids the previous 1.0 mm ventral pinch against RADO's vertebral bodies; with ventral_bone_gives_way = true the vertebral canal widens ventrally so both ventral CSF (>=2.0 mm) and the 1.70 mm ventral epidural corridor fit cleanly" }
+value = "PAM50 per level (T6 1.5, T7-T8 2.5, T9-T10 3.0, T11 4.5 mm on the voxel grid; sub-voxel from the mean contours), floored at min_mm = 2.0 mm"
+status = "decided (2026-12-21)"
 
 [canal.sac]
 value = "PAM50's mean dural-sac outline per level, its width kept, stretched front and back to the CSF values above"
