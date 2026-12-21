@@ -28,8 +28,8 @@ colour the document so a body looks the same in FreeCAD as it does in Mechanical
 The production FEM configuration also reads this file; mesh sizing groups do
 not replace material classes. Filename coverage alone does not verify spatial
 coverage inside the mesh.
-It lives on the Ansys side because the material values are a mirror of Mohamed's
-Engineering Data and must not drift from it.
+It lives on the Ansys side because the material values are a mirror of the
+reference Engineering Data and must not drift from it.
 
 Validate it after any edit:
 

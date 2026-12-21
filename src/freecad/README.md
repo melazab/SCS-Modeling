@@ -518,7 +518,15 @@ grey matter, which the tracts fill exactly, and restores them after.
 following the cord's curve rather than X/Y/Z, aligns an orthographic camera on
 the cut (anterior up; from below, patient left on screen right), and fills the
 cut faces of every visible body, listing each with its area and flagging any
-outline that does not close: an inspection tool for the STLs.
+outline that does not close: an inspection tool for the STLs. Axial | Sagittal
+picks the plane; sagittal is x = const, which holds the cord's centreline at
+every level. **Field on cut** shows the Potential Visualizer's field on the cut
+(its montage, quantity, clamp and waveform phase) as the solver's own pieces,
+one value per tetrahedron, with the visible bodies outlined on top. Each plane
+is cut once per solution where the solution lives (`fem/scripts/field_section.py`,
+a 2-CPU cluster job of a few minutes, listed in the Job Manager) and kept per
+contact in `<run>/sections/`, so montages and phases recolour it at once
+(`fem/scripts/scs_sections.py`).
 
 Shared widgets and the rules behind them are in `scs_ui.py`: one state, one
 toggle (green when on, painted from the palette when off); exclusive choices as

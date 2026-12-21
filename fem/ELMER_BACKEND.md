@@ -79,7 +79,7 @@ validation remain unresolved; see [TODO.md](TODO.md).
 
 ## Installation on this workstation
 
-The existing MPI-enabled build in `/home/mohamed/Repos/elmerfem/build` was
+The existing MPI-enabled build in `/path/to/elmerfem/build` was
 reconfigured with `WITH_Hypre=TRUE`, using Hypre 3.0.0 from Ubuntu packages
 extracted under `/opt/elmerfem/deps`. Its `elmersolver` target was rebuilt and
 the resulting core library installed into `/opt/elmerfem/lib/elmersolver`.

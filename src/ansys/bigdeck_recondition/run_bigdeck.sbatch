@@ -1,8 +1,8 @@
 #!/bin/bash
-# Re-run Mohamed's existing 20.8M-node Workbench deck with two changes only:
+# Re-run the existing 20.8M-node Workbench deck with two changes only:
 # material conditioning, and an iterative solver. Everything else -- mesh,
 # boundary conditions, currents, constraint equations -- is byte-identical to
-# what he built in Workbench.
+# the original Workbench export.
 #
 # WHY THIS SHAPE OF JOB:
 #   The tlv account has a hard group limit of cpu=24 (`sacctmgr show assoc

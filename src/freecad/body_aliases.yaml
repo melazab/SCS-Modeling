@@ -104,7 +104,7 @@
 #   - neuro_sympathetic_c and _d are two short branches per ganglion, plausibly
 #     the white and grey rami communicantes, but nothing in the geometry says
 #     which is which, so the source letter is kept in the label.
-#   - Per Mohamed: connection* bodies are radicular vessels running to the
+#   - connection* bodies are radicular vessels running to the
 #     thoracic aorta (neural/vascular tissue, NOT hardware), and the old
 #     neuro_dorsal _roots_DRG_leads-1..4 / isolator-1 were the electrode and
 #     insulator. Those two legacy families are NOT in this STL export (the newer
@@ -131,7 +131,7 @@ rules:
   # into the open document as SCS_Preview_* bodies, which these rules do not
   # match. The old neutral label "SCS lead contact 1" could belong to either
   # lead; while both were in one document it read as four greyed-out contacts of
-  # the study lead, which is what sent Mohamed looking for missing electrodes.
+  # the study lead, which made the contacts look like missing study electrodes.
   # The label now names the model it comes from and says which lead it is. Do
   # not shorten it back to "SCS lead ...".
   #
@@ -360,7 +360,7 @@ rules:
     side_map: "1:R, 2:L"
     level: "4"
 
-  # Radicular vessels to the aorta (Mohamed: neural/vascular tissue, not
+  # Radicular vessels to the aorta (neural/vascular tissue, not
   # hardware, despite the name "connection"). connection_R-* is the LEFT set.
   - name: radicular_vessel_left
     pattern: '^connection_R-(\d+)$'

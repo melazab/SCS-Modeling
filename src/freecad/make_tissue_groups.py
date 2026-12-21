@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Put every body of an NBF_RADO-SCS document into a group named for its tissue.
 
-This is FreeCAD's answer to Ansys' named selections. Mohamed's actual complaint
-was that hiding "all the vertebrae" or "all the vasculature" to get a clear look
-at the lead and the cord meant clicking spacebar 123 times. An
+This is FreeCAD's answer to Ansys' named selections. Without grouping, hiding
+"all the vertebrae" or "all the vasculature" to get a clear look at the lead
+and the cord meant clicking spacebar 123 times. An
 App::DocumentObjectGroup is a real container in the tree: select it, press
 spacebar, and every body inside it hides at once.
 
@@ -85,9 +85,10 @@ So, like apply_colors.py, the write path runs inside a *running* FreeCAD GUI.
     # apply, from the Python console of a running FreeCAD (or over the MCP
     # server's execute_code, which is the same interpreter):
     import importlib.util, os
-    p = "/home/mohamed/Projects/SCS-Modeling/src/freecad/make_tissue_groups.py"
+    repo = os.environ.get("SCS_MODELING_REPO", "/path/to/SCS-Modeling")
+    p = os.path.join(repo, "src", "freecad", "make_tissue_groups.py")
     os.environ["MAKE_TISSUE_GROUPS_ARGS"] = (
-        "--doc /home/mohamed/Projects/SCS-Modeling/NBF_RADO-SCS.FCStd --backup")
+        f"--doc {os.path.join(repo, 'NBF_RADO-SCS.FCStd')} --backup")
     spec = importlib.util.spec_from_file_location("make_tissue_groups", p)
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     m.main()
@@ -164,7 +165,7 @@ GROUP_ORDER = [
 
 # Prefix for the group objects' internal Names. The Name, not the Label, is what
 # makes a re-run idempotent: FreeCAD guarantees Names are unique and immutable
-# for the life of the object, whereas a Label is free text Mohamed may well
+# for the life of the object, whereas a Label is free text a user may well
 # retitle. Deliberately not a tissue Label prefix -- it never shows in the tree.
 NAME_PREFIX = "TissueGroup_"
 

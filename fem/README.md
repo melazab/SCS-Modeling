@@ -42,10 +42,19 @@ hashes every tissue STL, `tissue_map.yaml` and the solver files.
 
 **Geometry.** `config.py` meshes the fused, overlap-free T6–T12 set
 `fem/out/geometry/rado_up4_conformal/` (89 bodies, `src/extend/conform.py`) by
-default. `SCS_GEOMETRY=rado` selects RADO's own T10–T12 `STL_files/`. The set
-is generated, not committed; Pioneer jobs sync it like any other hashed input.
-The Mesh Generator's first line says which set is meshed. Neither macro reads
-anatomy from the open document.
+default. `SCS_GEOMETRY=rado` selects RADO's own T10–T12 `STL_files/`, and
+`SCS_GEOMETRY=normal_t6_t11_conformal` the normal T6–T11 rebuild
+(`src/extend/build_normal_set.sh`). `fem/scripts/geometry_sets.py` lists the
+sets and what each points to. The set is fixed when FreeCAD starts. A model
+document declares its set in its own metadata (`Meta`, key `SCS_GEOMETRY`;
+`load_conformal.FCMacro` writes it), and the SCS add-on starts FreeCAD on the set
+of the document it is opened with: double-click `NBF_RADO-SCS_model.FCStd`, or
+`freecad NBF_RADO-SCS_model.FCStd`. `SCS_GEOMETRY` in the environment wins. The
+sets are generated, not committed; Pioneer jobs sync them like any other hashed
+input and are submitted with the same `SCS_GEOMETRY`. The Mesh Generator's first
+line says which set is meshed. Neither macro reads anatomy from the open
+document, so one that declares another set's anatomy is refused, with what to
+do, instead of getting a lead in the wrong anatomy.
 
 **White matter is anisotropic**: 0.083 S/m across the fibres, 0.6 S/m along
 them (Khadka's anisotropic option). The fibre direction is the local tangent of
@@ -321,7 +330,7 @@ The options and how they scored:
 | option                                             | verdict                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Elmer `StatCurrentSolver`**                       | The _right_ answer, run directly (not through FreeCAD's GUI) via `fem/scripts/crosscheck_elmer.py`: `ElmerGrid` converts `mesh_tagged.msh` to Elmer's native format, then `ElmerSolver` solves the real electric-conduction equation with no analogy at all — `Electric Conductivity` per body in S/m, a volumetric `Current Source` in A/m³ on the driven contacts, the same single-node gauge pin as the P1 solve. **Run 2026-09-11: agrees with the P1 field to 9.1e-3 V max, 0.0003 % of the 2667.6 V range.** See *Running Elmer* below and RESULTS.                                                     |
-| **CalculiX steady-state heat as an exact analogy** | Sound physics — ∇·(k∇T)=0 _is_ ∇·(σ∇V)=0 — and `ccx` is installed. Used here, but as a **cross-check only** (`fem/scripts/crosscheck_ccx.py`), never as the field of record. The reason is exactly the trap named in the brief: a `.frd` whose nodal field is called `NDTEMP` but means volts is a landmine for whoever reads it next. Note that it is _not_ rejected for the floating contacts — the high-conductivity-body treatment used here needs no special constraint and works in any solver, which the cross-check demonstrates by reproducing the same field. |
+| **CalculiX steady-state heat as an exact analogy** | Sound physics — ∇·(k∇T)=0 _is_ ∇·(σ∇V)=0 — and `ccx` is installed. Used here, but as a **cross-check only** (`fem/scripts/crosscheck_ccx.py`), never as the field of record: a `.frd` whose nodal field is called `NDTEMP` but means volts is easy to misinterpret downstream. Note that it is _not_ rejected for the floating contacts — the high-conductivity-body treatment used here needs no special constraint and works in any solver, which the cross-check demonstrates by reproducing the same field. |
 | **P1 FEM in this repo**                            | Chosen. It solves the equation literally, in volts; it makes the floating contacts exact rather than approximate; it can hand the NEURON stage V at arbitrary points without a format round-trip; and — the actual point of this exercise — it shares no code with Ansys, so agreement between the two means something. Its risk is that it is new code, so it is verified against a closed-form solution before it is believed (see _Verification_).                                                                                                                   |
 
 ### Running Elmer
@@ -390,7 +399,7 @@ No non-manifold edges (every edge shared by exactly two facets), no boundary
 edges, no zero-area facets, and a divergence-theorem volume that agrees with a
 Monte-Carlo occupancy integral to under 1 % — which a self-intersecting or
 inconsistently wound shell would not manage. Self-intersection was not tested
-directly. The STL quality worry in the brief did not materialise for this
+directly. The anticipated STL quality problems did not materialize for this
 subset. Every body in `NBF_RADO-SCS_fem.FCStd` has an
 identity `Placement`, so the STL files in `STL_files/` are already in document
 coordinates and the generated lead drops in untransformed, as promised.
@@ -731,10 +740,10 @@ and, computing the field the same way `analyze.py` does (element-constant
 Three independently written codes — this repo's P1 solver, CalculiX via the
 heat analogy, and now Elmer's native electric-conduction solver — land on the
 same field to 4-5 significant figures. That is not "roughly similar," it is
-the same linear system solved three different ways. It closes the loop
-`HANDOFF.md` opened: Elmer was installed specifically to give a solve
-with no analogy and no shared code, and it reproduces the P1 field, not just
-its ballpark. The disagreement with Khadka's grey-matter number is real
+the same linear system solved three different ways. Elmer was installed
+specifically to provide a native electric-conduction solve with no thermal
+analogy and no shared code, and it reproduces the P1 field, not just its
+ballpark. The disagreement with Khadka's gray-matter number is real
 physics (isotropic white matter, see above and the anisotropy item in "What
 is approximate"), not a solver artifact — all three solvers agree on it.
 
@@ -757,8 +766,9 @@ The truth is in between. Written to `fem/out/solution_bg.npz`:
 So the outer boundary treatment is worth about **16 %** on everything, and the
 two treatments bracket the paper on both published quantities — surface voltage
 (1.12 / 1.37 kV around 1.2) and white-matter field (9.65 / 11.51 around 12). The
-field of record is the insulating one, because that is what the brief specified;
-the variant is here to bound the choice, not to be averaged with it. Adding real
+field of record uses the insulating outer boundary (matching the initial
+canal-only specification); the variant is here to bound the choice, not to be
+averaged with it. Adding real
 vertebrae is the way to close this, and it is the obvious next compartment to
 un-strip.
 
@@ -908,7 +918,7 @@ in chunk 5, before thresholds are computed on top of it.
     0.54 % isolated, against 0.02 % for white matter. The radicular arteries
     sit right beside the electrodes at 0.66 S/m, so this is not academic.
     TODO: per-tissue-group size control in tiers, replacing the four fixed
-    regions — Mohamed's own Ansys setup already scopes a meshing method per
+    regions — the reference Ansys setup already scopes a meshing method per
     Named Selection (Fine/Moderate/Coarse-grained Tissue, SCS Lead, Meninges),
     each with its own max element size, and that is the shape to copy.
 11. **No axon model, no thresholds.** This stage produces the field only.

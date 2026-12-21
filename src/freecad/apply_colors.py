@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Colour every body in an NBF_RADO-SCS document by its tissue.
 
-Colours come from `color_rgb` in src/ansys/tissue_map.yaml, which mirrors the
-Appearance colour Mohamed set on each material in the Ansys Engineering Data.
+Colors come from `color_rgb` in src/ansys/tissue_map.yaml, which mirrors the
+Appearance color configured for each material in Ansys Engineering Data.
 The point is that a body looks the same in the FreeCAD tree as it does in
 Mechanical, so a mis-assigned body is visible at a glance instead of only
 showing up as a wrong conductivity in a solved field.
@@ -42,8 +42,9 @@ FreeCAD at all and works under plain python3.
     # apply, from the Python console of a running FreeCAD (or over the MCP
     # server's execute_code, which is the same interpreter):
     import importlib.util, os
-    p = "/home/mohamed/Projects/SCS-Modeling/src/freecad/apply_colors.py"
-    os.environ["APPLY_COLORS_ARGS"] = "--doc /home/mohamed/Projects/SCS-Modeling/NBF_RADO-SCS.FCStd --backup"
+    repo = os.environ.get("SCS_MODELING_REPO", "/path/to/SCS-Modeling")
+    p = os.path.join(repo, "src", "freecad", "apply_colors.py")
+    os.environ["APPLY_COLORS_ARGS"] = f"--doc {os.path.join(repo, 'NBF_RADO-SCS.FCStd')} --backup"
     spec = importlib.util.spec_from_file_location("apply_colors", p)
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
     m.main()
