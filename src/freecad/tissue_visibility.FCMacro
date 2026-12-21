@@ -89,7 +89,7 @@ TITLES = {
     "meninges_dura":        "Dura and meninges",
     "csf":                  "CSF",
     "white_matter":         "White matter",
-    "grey_matter":          "Grey matter",
+    "grey_matter":          "Gray matter",
     "nerve_root":           "Nerve roots",
     "dorsal_root_ganglion": "DRG",
     "sympathetic_chain":    "Sympathetic chain",
@@ -97,36 +97,65 @@ TITLES = {
     "soft_tissue":          "Soft tissue",
     "electrode_contact":    "Lead contacts",
     "lead_insulation":      "Lead insulation",
+    "fibers":               "Fibers",
 }
 
-# Display order, outside in then hardware last -- the same order as
+# Display order, outside in then hardware and fibers last -- the same order as
 # make_tissue_groups.GROUP_ORDER. Anything not listed is appended in map order.
 ORDER = ["vertebra", "intervertebral_disc", "epidural_space", "meninges_dura",
          "csf", "white_matter", "grey_matter", "nerve_root",
          "dorsal_root_ganglion", "sympathetic_chain", "blood_vessel",
-         "soft_tissue", "electrode_contact", "lead_insulation"]
+         "soft_tissue", "electrode_contact", "lead_insulation", "fibers"]
 
 
 def load_resolver():
-    """Import the repo's one tissue resolver. Returns (build_index, lookup, parse)."""
+    """Import the repo's one tissue resolver. Returns (build_index, lookup, parse, matches)."""
     freecad_dir = os.path.join(REPO, "src", "freecad")
     ansys_dir = os.path.join(REPO, "src", "ansys")
     for d in (ansys_dir, freecad_dir):
         if d not in sys.path:
             sys.path.insert(0, d)
     from apply_colors import build_index, lookup
-    from check_tissue_map import parse_tissue_map
-    return build_index, lookup, parse_tissue_map
+    from check_tissue_map import parse_tissue_map, matches
+    return build_index, lookup, parse_tissue_map, matches
+
+
+def _match_stem(stem, tissues, matches_fn):
+    for t in tissues:
+        for pat in t["patterns"]:
+            if matches_fn(stem, pat):
+                return t
+    return None
+
+
+def _is_fiber_object(obj):
+    """True when `obj` is a fiber geometry curve inside the document's Fibers tree."""
+    if getattr(obj, "TypeId", "") != "Part::Feature":
+        return False
+    seen = set()
+    stack = list(getattr(obj, "InList", ()) or ())
+    while stack:
+        parent = stack.pop()
+        pname = getattr(parent, "Name", "")
+        if pname in seen:
+            continue
+        seen.add(pname)
+        if pname == "Fibers" or pname.startswith("Fibers_") or getattr(parent, "Label", "") == "Fibers":
+            return True
+        stack.extend(getattr(parent, "InList", ()) or ())
+    return False
 
 
 def tissue_of_bodies(doc):
     """{tissue name: [body, ...]} for one document, in ORDER then map order.
 
     Groups are skipped -- they are containers, not bodies, and hiding a group
-    object would double up with hiding its children. So is anything the map
-    cannot place, which is reported by the caller rather than silently dropped.
+    object would double up with hiding its children. Conformal documents store
+    the source STL filename in obj.Label2 (before the first comma), which is
+    matched against tissue_map.yaml before falling back to object Name lookup
+    (since FreeCAD sanitizes/truncates long conformal Names).
     """
-    build_index, lookup, parse_tissue_map = load_resolver()
+    build_index, lookup, parse_tissue_map, matches_fn = load_resolver()
     tissues = parse_tissue_map(os.path.join(REPO, "src", "ansys", "tissue_map.yaml"))
     index = build_index(os.path.join(REPO, "STL_files"), tissues)[0]
 
@@ -136,11 +165,25 @@ def tissue_of_bodies(doc):
             continue
         if not hasattr(obj, "Visibility"):
             continue
-        tissue = lookup(obj.Name, index, tissues)[1]
+        tissue = None
+        # 1. Conformal / extended bodies carry their exact STL filename in Label2.
+        label2 = getattr(obj, "Label2", "") or ""
+        first = label2.split(",", 1)[0].strip()
+        if first.lower().endswith(".stl"):
+            tissue = _match_stem(first[:-4], tissues, matches_fn)
+        # 2. Standard RADO STL index & unsanitized-Name fallback (incl. leads).
         if tissue is None:
-            unplaced.append(obj)
+            tissue = lookup(obj.Name, index, tissues)[1]
+        # 3. Raw Name fallback (preserves underscores for patterns like *neuro_CSF*).
+        if tissue is None:
+            tissue = _match_stem(obj.Name, tissues, matches_fn)
+        if tissue is not None:
+            by_tissue.setdefault(tissue["name"], []).append(obj)
             continue
-        by_tissue.setdefault(tissue["name"], []).append(obj)
+        if _is_fiber_object(obj):
+            by_tissue.setdefault("fibers", []).append(obj)
+            continue
+        unplaced.append(obj)
 
     ordered = [t for t in ORDER if t in by_tissue]
     ordered += [t["name"] for t in tissues
@@ -197,6 +240,7 @@ class TissuePanel(QtWidgets.QWidget):
             grid.addWidget(cb, r, 0)
             grid.addWidget(only, r, 1)
             self.rows.append((tissue, bodies, cb))
+        grid.setRowStretch(len(groups), 1)
 
         holder = QtWidgets.QWidget()
         holder.setLayout(grid)
