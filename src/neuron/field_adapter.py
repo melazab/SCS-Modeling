@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib
 import json
 import numpy as np
-from stimulation import combine_basis
+from stimulation import combine_basis, combine_cases
 
 
 def trajectory_positions(polyline_mm, s_um):
@@ -40,6 +40,10 @@ def load_transfer(path, kind, s_um, xyz_mm, contact_weights):
         ids = [int(i) for i in d['contact_ids']]
         if len(set(ids)) != len(ids) or set(contact_weights) - set(ids):
             raise ValueError('Unknown or duplicate contact IDs')
-        field = combine_basis(d['phi_V_A'],[contact_weights.get(i,0.) for i in ids])
+        currents = [contact_weights.get(i,0.) for i in ids]
+        if 'basis' in d.files:          # a case solution: rows are fields of the basis' current patterns
+            field = combine_cases(d['phi_V_A'],d['basis'],currents)
+        else:
+            field = combine_basis(d['phi_V_A'],currents)
         meta = json.loads(str(d['metadata_json']))
         return field,meta

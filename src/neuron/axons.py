@@ -4,15 +4,25 @@ Lengths/diameters are micrometres. No global hoc geometry, stimulus, or GUI.
 Use one model per process: NEURON temperature and mechanism state are global.
 """
 import math
+import re
 import numpy as np
 from neuron import h
-from build_mechanisms import build
+from build_mechanisms import build, HERE
 
 _LOADED = False
+DIAMETERS_UM = {'abeta': 5.7, 'adelta': 3., 'c': .8}       # defaults; only MRG has others
+
+
+def mrg_table():
+    """{fiber diameter: geometry} from the vendored MRGaxon.hoc, whose hash
+    build() checks; read, never retyped, so no transcription can drift."""
+    text = (HERE / 'vendor/mrg/MRGaxon.hoc').read_text()
+    return {float(d): {k: float(v) for k, v in re.findall(r'(\w+)=([\d.]+)', body)}
+            for d, body in re.findall(r'if \(fiberD==([\d.]+)\) \{([^}]*)\}', text)}
 
 
 class Axon:
-    def __init__(self, kind, length_um=10000., refinement=1, temperature_C=37.):
+    def __init__(self, kind, length_um=10000., refinement=1, temperature_C=37., diameter_um=None):
         global _LOADED
         if kind not in ('abeta', 'adelta', 'c'):
             raise ValueError('kind must be abeta, adelta, or c')
@@ -30,15 +40,20 @@ class Axon:
         if not np.isfinite(temperature_C) or not 20 <= temperature_C <= 40:
             raise ValueError('temperature must be between 20 and 40 C')
         self.temperature_C = float(temperature_C)
-        self.diameter_um = {'abeta': 5.7, 'adelta': 3., 'c': .8}[kind]
+        self.diameter_um = float(DIAMETERS_UM[kind] if diameter_um is None else diameter_um)
+        if kind == 'abeta':
+            table = mrg_table()
+            if self.diameter_um not in table:
+                raise ValueError('MRG diameters are the upstream table rows: %s um' % sorted(table))
+        elif self.diameter_um != DIAMETERS_UM[kind]:
+            raise ValueError('%s is a single published geometry (%g um)' % (kind, DIAMETERS_UM[kind]))
         h.celsius = self.temperature_C
         if kind == 'abeta':
-            self._mrg(length_um, refinement)
+            self._mrg(length_um, refinement, table[self.diameter_um])
         elif kind == 'adelta':
             self._adelta(length_um, refinement)
         else:
             self._c(length_um, refinement)
-        self.length_um = sum(s.L for s in self.sections)
         self.segments, positions = [], []
         self.node_positions = []
         offset = 0.
@@ -53,6 +68,10 @@ class Axon:
             if sec in self.nodes:
                 self.node_positions.append(offset + sec.L / 2)
             offset += sec.L
+        # The length as NEURON now has it: 3-D points are single precision, so
+        # each sec.L moved slightly from what was set (0.05 um over 60 mm), and
+        # the positions above already use the moved values.
+        self.length_um = offset
         self.s_um = np.asarray(positions)
         self.node_positions = np.asarray(self.node_positions)
         # Published A-delta/Sundt initialization balances leak against ionic
@@ -75,9 +94,11 @@ class Axon:
         self.sections.append(sec)
         return sec
 
-    def _mrg(self, length, refinement):
-        # Exact 5.7 um table entry in upstream MRGaxon.hoc; no extrapolation.
-        fiber, axon, node, dx, para2, nl = 5.7, 3.4, 1.9, 500., 35., 80
+    def _mrg(self, length, refinement, row):
+        # One exact row of the upstream MRGaxon.hoc table; no extrapolation.
+        fiber, axon, node, dx, para2, nl = (self.diameter_um, row['axonD'], row['nodeD'], row['deltax'],
+                                            row['paralength2'], row['nl'])
+        para_d1, para_d2 = row['paraD1'], row['paraD2']
         count = int(math.ceil((length - 1) / dx)) + 1
         def configure(sec, inner, gap, gpas=None):
             sec.Ra = 70 * (fiber / inner)**2 if gpas is not None else 70
@@ -97,9 +118,9 @@ class Axon:
             configure(sec, node, .002)
             if i == count - 1:
                 break
-            pieces = [('MYSA', 3., node, .002, .001), ('FLUT', para2, axon, .004, .0001)]
+            pieces = [('MYSA', 3., para_d1, .002, .001), ('FLUT', para2, para_d2, .004, .0001)]
             pieces += [('STIN', (dx-1-6-2*para2)/6, axon, .004, .0001)] * 6
-            pieces += [('FLUT', para2, axon, .004, .0001), ('MYSA', 3., node, .002, .001)]
+            pieces += [('FLUT', para2, para_d2, .004, .0001), ('MYSA', 3., para_d1, .002, .001)]
             for j,(name, L, inner, gap, gpas) in enumerate(pieces):
                 sec = self._section(f'{name}{i}_{j}', L, fiber, 3 if refinement == 1 else 5)
                 configure(sec, inner, gap, gpas)

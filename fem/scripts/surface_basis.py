@@ -71,15 +71,19 @@ def valid(sol_npz):
     return artifacts.valid(basis_path(sol_npz), signature(sol_sig))
 
 
-def tissue_E(f, keep, verts):
+def tissue_E(f, keep, verts, sub=None):
     """Per-contact E (V/m per A; coordinates are mm) at verts from the
-    tetrahedra where keep is True: the one containing each vertex, else the
-    one whose centroid is nearest. A P1 field has one gradient per
-    tetrahedron: grad = A^-1 dphi, A's rows the edges from node 0."""
+    tetrahedra where keep is True (or from a prebuilt TetField `sub`): the
+    one containing each vertex, else the one whose centroid is nearest. A P1
+    field has one gradient per tetrahedron: grad = A^-1 dphi, A's rows the
+    edges from node 0."""
     from field import TetField
-    if not keep.any():                                      # tissue not in this (cropped) mesh
+    if sub is None:
+        if not keep.any():                                  # tissue not in this (cropped) mesh
+            return np.full((f.values.shape[0], len(verts), 3), np.nan, np.float32), 0
+        sub = TetField(f.nodes, f.tets[keep], f.values)
+    elif not len(sub.tets):
         return np.full((f.values.shape[0], len(verts), 3), np.nan, np.float32), 0
-    sub = TetField(f.nodes, f.tets[keep], f.values)
     ti, _w = sub.locate(verts)
     miss = ti < 0
     if miss.any():
@@ -100,11 +104,18 @@ def build(run_dir, background=False):
         raise SystemExit('%s does not match its manifest' % sol)
     t0 = time.time()
     f, d, tree = M._load_basis(sol)
-    print('loaded %s: %d contacts, %d nodes (%.0f s)' % (os.path.basename(sol), *f.values.shape,
-                                                         time.time() - t0), flush=True)
+    kind = 'cases' if 'basis' in d.files else 'contacts'
+    print('loaded %s: %d %s, %d nodes (%.0f s)' % (os.path.basename(sol), f.values.shape[0], kind,
+                                                   f.values.shape[1], time.time() - t0), flush=True)
     out = dict(contact_ids=d['contact_ids'], solution_sha256=artifacts.file_hash(sol))
+    if 'basis' in d.files:
+        out['basis'] = np.asarray(d['basis'], dtype=np.float64)
+    if 'case_names' in d.files:
+        out['case_names'] = np.asarray(d['case_names'], dtype=str)
     lab, order = d['label'], [str(n) for n in d['order']]
     lead = np.isin(lab, [i for i, n in enumerate(order) if n.startswith(('contact', 'insulator'))])
+    lead_keep = ~lead & (lab >= 0)
+    lead_sub = None
     names = []
     for name, path in M.surface_paths(sol).items():
         verts, _tris = M.read_surface(path)
@@ -119,9 +130,13 @@ def build(run_dir, background=False):
                      '' if not far else '; %d beyond %.1f mm' % (far, M.FILL_TOL_MM)), flush=True)
         out['phi_' + name] = phi
         own = name if name in order else name.replace('_', '')     # contact_3 -> contact3
-        keep = (lab == order.index(own)) if own in order and not own.startswith(('contact', 'insulator')) \
-            else (~lead & (lab >= 0))
-        out['E_' + name], far = tissue_E(f, keep, verts)
+        if own in order and not own.startswith(('contact', 'insulator')):
+            out['E_' + name], far = tissue_E(f, lab == order.index(own), verts)
+        else:
+            if lead_sub is None and lead_keep.any():
+                from field import TetField
+                lead_sub = TetField(f.nodes, f.tets[lead_keep], f.values)
+            out['E_' + name], far = tissue_E(f, lead_keep, verts, sub=lead_sub)
         if far:
             print('  %s: E for %d vertices from the nearest tetrahedron of its tissue' % (name, far), flush=True)
         out['verts_' + name] = verts_hash(verts)

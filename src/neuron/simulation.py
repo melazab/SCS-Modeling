@@ -10,8 +10,8 @@ def crossings(t, v, after_ms=0.):
     return times[times >= after_ms]
 
 
-def propagated(t, traces, positions, after_ms):
-    times = [crossings(t,v,after_ms) for v in traces]
+def propagated(t, traces, positions, after_ms, before_ms=np.inf):
+    times = [x[x < before_ms] for x in (crossings(t,v,after_ms) for v in traces)]
     # Two successive sites on either side of the stimulation region must
     # cross 0 mV in outward order. A local excursion alone is not activation.
     arrivals = []
@@ -36,8 +36,7 @@ def trial(axon, transfer_V_A=None, amplitude_mA=0., pulse=Pulse(), dt_ms=.005,
     # the axon. These are conservative run-window estimates, not measured CV.
     speed_floor = {'abeta':10., 'adelta':2., 'c':.3}[axon.kind]
     stop_ms = stop_ms or max(40. if axon.kind == 'c' else 15.,
-                            pulse.start_ms+2*pulse.width_ms+pulse.gap_ms+
-                            axon.length_um*.001/speed_floor+5.)
+                            pulse.end_ms+axon.length_um*.001/speed_floor+5.)
     tv, waveform = pulse.vectors(stop_ms)
     if transfer_V_A is not None:
         transfer_V_A = np.asarray(transfer_V_A,float)
@@ -82,7 +81,18 @@ def trial(axon, transfer_V_A=None, amplitude_mA=0., pulse=Pulse(), dt_ms=.005,
             seg.e_extracellular = 0
 
 
-def threshold(axon, transfer, pulse=Pulse(), dt_ms=.005, max_mA=100., rtol=.01):
+def fires_on(pulse, which):
+    """Criterion: a propagated spike within each of the given pulses' periods
+    (0-based), e.g. (1, 2) for RADO's 'both of the final two of three'."""
+    windows = [(pulse.starts_ms()[k], pulse.starts_ms()[k]+pulse.period_ms) for k in which]
+    def criterion(result):
+        return all(propagated(result['t_ms'],result['v_mV'],result['s_um'],a,b)[0] for a,b in windows)
+    criterion.description = ('outward 0-mV crossings at two separated sites within pulse periods %s'
+                             % [k+1 for k in which])
+    return criterion
+
+
+def threshold(axon, transfer, pulse=Pulse(), dt_ms=.005, max_mA=100., rtol=.01, criterion=None):
     if not np.isfinite(max_mA) or max_mA <= 0 or not 0 < rtol < 1:
         raise ValueError('Invalid threshold limits')
     history = []
@@ -90,15 +100,16 @@ def threshold(axon, transfer, pulse=Pulse(), dt_ms=.005, max_mA=100., rtol=.01):
         result = trial(axon,transfer,amp,pulse,dt_ms)
         if result['spontaneous']:
             raise RuntimeError('Spontaneous spike before stimulation; threshold undefined')
-        history.append(dict(amplitude_mA=float(amp),activated=result['activated']))
-        return result
-    baseline = evaluate(0.)
-    if baseline['activated']:
+        active = criterion(result) if criterion else result['activated']
+        history.append(dict(amplitude_mA=float(amp),activated=active))
+        return result,active
+    baseline,active = evaluate(0.)
+    if active or baseline['activated']:
         raise RuntimeError('Zero-current control propagates; threshold undefined')
     low, high = 0., min(.001,max_mA)
     while True:
-        result = evaluate(high)
-        if result['activated']:
+        result,active = evaluate(high)
+        if active:
             break
         if high == max_mA:
             return dict(status='no_activation_within_range',threshold_mA=None,
@@ -106,13 +117,13 @@ def threshold(axon, transfer, pulse=Pulse(), dt_ms=.005, max_mA=100., rtol=.01):
         low, high = high, min(high*2,max_mA)
     while high-low > max(1e-7,rtol*high):
         mid = (low+high)/2
-        result = evaluate(mid)
-        if result['activated']:
+        result,active = evaluate(mid)
+        if active:
             high = mid
         else:
             low = mid
     # Explicitly retain the activated upper endpoint, never the last midpoint.
-    result = evaluate(high)
+    result,_ = evaluate(high)
     return dict(status='bracketed',threshold_mA=high,lower_mA=low,upper_mA=high,
                 relative_bracket=(high-low)/high,history=history,
-                criterion='outward 0-mV crossings at two separated sites'),result
+                criterion=getattr(criterion,'description','outward 0-mV crossings at two separated sites')),result
