@@ -60,7 +60,8 @@ EXIT_COAXIAL_MM = 1.2                   # the root is on RADO's root axis from t
 AXIS_STEP_MM = 0.15
 JOIN_BEFORE_MM, JOIN_AFTER_MM = 3.5, 1.5   # a ventral root bends onto its nerve's axis from here before to here after their crossing
 JOIN_TAPER = 0.15                       # and narrows by this fraction, so its end is inside the nerve
-TRUNK_TAPER_MM = 2.5                    # the root starts at rootlet size among its rootlets and widens over this length (no flat shoulder)
+TRUNK_TAPER_MM = 1.0                    # the root starts at rootlet size and is full size where its rootlets end (no flat shoulder,
+                                        # and their blunt ends stay inside it)
 ROOT_GAP_MM = 0.25                      # least surface gap between two different roots in the CSF; the k = 0.25 mm smooth
                                         # union (conform.py) closes gaps below k/2 and would fuse neighbors into one body
 TRUNK_TOP_R = 0.5                                # the root starts thin beside its first rootlets, full size after the last
