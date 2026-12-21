@@ -99,58 +99,15 @@ def ganglia(set_dir, sac):
     return G
 
 
-CSF_COLLAR_MARGIN_MM = 0.26              # radial CSF wall around each spec root trunk at the dural sac exit
-DURA_COLLAR_MARGIN_MM = 0.52             # matching outer dural wall around the CSF exit collar
-EXIT_IN_MM = 1.6                         # collar starts this far inside the sac along -exit_dir
-EXIT_OUT_MM = 2.4                        # and extends this far outside the sac into RADO's Middle sleeve
-
-
-def build_exit_collars(set_dir, roots_dir):
-    """Add smooth coaxial CSF and outer-dura exit collars around each spec root trunk where it crosses
-    the dural sac wall into RADO's Middle sheath, preventing any root core bulge from piercing CSF."""
-    rj = os.path.join(roots_dir, "build_roots.json")
-    if not os.path.isfile(rj):
-        return []
-    import build_roots as br
-    data = json.load(open(rj))
-    written = []
-    for rec in data.get("roots", []):
-        paths = rec.get("paths") or {}
-        if "exit" not in paths or "exit_dir" not in paths:
-            continue
-        E = np.asarray(paths["exit"], float)
-        dE = np.asarray(paths["exit_dir"], float)
-        dE /= np.linalg.norm(dE)
-        r_root = float(paths.get("radius", 0.58 if rec.get("kind") == "dorsal" else 0.46))
-        # Straight coaxial exit segment spanning inside sac -> outside into Middle sleeve
-        ts = np.linspace(-EXIT_IN_MM, EXIT_OUT_MM, 16)
-        pts = E[None, :] + ts[:, None] * dE[None, :]
-        # Gentle flare only on the inner sac-wall side, tapering flush to RADO's sleeve outside
-        flare = 0.12 * np.clip(-ts / EXIT_IN_MM, 0.0, 1.0) ** 2
-        r_csf = r_root + CSF_COLLAR_MARGIN_MM + flare
-        r_dura = r_root + DURA_COLLAR_MARGIN_MM + flare
-        tag = "%s%s_%s" % (rec["nerve"], "L" if rec["side"] == "left" else "R", rec["kind"])
-        csf_m = br.tube_along(pts, r_csf, n=28)
-        dura_m = br.tube_along(pts, r_dura, n=28)
-        csf_fn = "%sexit_collar_%s%s.STL" % (PREFIX, tag, CSF_NAME)
-        dura_fn = "%sexit_collar_%s%s.STL" % (PREFIX, tag, EPI_NAME)
-        mk.write_stl(os.path.join(set_dir, csf_fn), mk.manifold_tri(csf_m), b"src/extend/root_csf.py: csf collar")
-        mk.write_stl(os.path.join(set_dir, dura_fn), mk.manifold_tri(dura_m), b"src/extend/root_csf.py: dura collar")
-        written.append(dict(tag=tag, csf_file=csf_fn, dura_file=dura_fn, r_csf_mm=round(r_root + CSF_COLLAR_MARGIN_MM, 3)))
-    print("root_csf: wrote %d coaxial CSF + dura root-exit collars" % len(written))
-    return written
-
-
 def main():
     g = os.path.join(mk.C.OUT, "geometry")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--set", default=os.path.join(g, "normal_t6_t11_assembled"))
-    ap.add_argument("--roots", default=os.path.join(g, "normal_t6_t11_roots"))
     ap.add_argument("--rado", default=os.path.join(mk.C.ROOT, "STL_files"))
     a = ap.parse_args()
     for nm, want in ((CSF_NAME, "csf"), (EPI_NAME, "dura")):
         assert mk.pipe_of("AprilRootBranchRootR-1 AprilDorsolBranchMiddleR-1" + nm) == want, nm
-    report = dict(recovered=recover_lowercase(a.set, a.rado), middle=[], collars=[])
+    report = dict(recovered=recover_lowercase(a.set, a.rado), middle=[])
     sac_f = max((f for f in glob.glob(os.path.join(a.set, "*.STL")) if tissue(f) == "csf"), key=os.path.getsize)
     sac = mk.read_tri(sac_f).reshape(-1, 3)[::20]
     G = ganglia(a.set, sac)
@@ -174,10 +131,9 @@ def main():
         os.unlink(f)                                                       # a symlink into the roots build: never edited
         report["middle"].append(rec)
         print("  %-60s CSF %6.2f  epineurium %6.2f mm3  (%s)" % (rec["middle"][:60], rec["csf_mm3"], rec["epineurium_mm3"], rec["ganglion"][:40]))
-    report["collars"] = build_exit_collars(a.set, a.roots)
     json.dump(report, open(os.path.join(a.set, "root_csf.json"), "w"), indent=1)
-    print("root_csf: %d Middle layers split (CSF to the ganglion's far pole, epineurium after), %d bodies recovered, %d exit collars"
-          % (len(report["middle"]), len(report["recovered"]), len(report["collars"])))
+    print("root_csf: %d Middle layers split (CSF to the ganglion's far pole, epineurium after), %d bodies recovered"
+          % (len(report["middle"]), len(report["recovered"])))
 
 
 if __name__ == "__main__":

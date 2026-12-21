@@ -71,7 +71,7 @@ fi
 if run prune; then
   # v16c: no vasculature (assemble_set.py VESSELS = False); prune_vessels, build_radicular and connect_vessels are not run
   "${CAP[@]}" $PY src/extend/trim_ends.py prepare $G/normal_t6_t11_assembled  # bodies past shared end planes (no coplanar caps)
-  "${CAP[@]}" $PY src/extend/root_csf.py --set $G/normal_t6_t11_assembled --roots $G/normal_t6_t11_roots --rado STL_files
+  "${CAP[@]}" $PY src/extend/root_csf.py --set $G/normal_t6_t11_assembled --rado STL_files
 fi
 if run conform; then
   # The root junction blend peaks at ~85 GB after the splice, past this cap: v16e ran this step's commands on a

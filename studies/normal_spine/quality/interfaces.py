@@ -14,6 +14,8 @@ Rules (FAIL lists clusters over MIN_AREA_MM2 with centre, area and bodies; small
   * Nothing is open (touches no body) except on the build's declared end planes (--ends, trim_ends.json: the
     canal's two cut ends and each nerve's lateral cut end; a face within END_PLANE_MM of the plane and inside its
     radius + 0.5 mm). Open elsewhere is a gap in the partition or a stub.
+  * Each ganglion has exactly two root bodies: its dorsal root (cord to ganglion) and its spinal nerve with the ventral
+    root. Fewer means roots that should only pass each other were fused.
 """
 import argparse
 import glob
@@ -159,6 +161,10 @@ def main():
               % ("FAIL" if big else "specks", t1, t2, len(rows), len(big), MIN_AREA_MM2, sum(r["area_mm2"] for r in rows)))
         for r in rows[:15]:
             print("   %8.4f mm2 at %s  %s" % (r["area_mm2"], r["centre"], "; ".join(r["bodies"])[:120]))
+    n_root, n_drg = sum(v == "root" for v in tis.values()), sum(v == "drg" for v in tis.values())
+    report["root_bodies"] = dict(found=n_root, expected=2 * n_drg)
+    ok &= n_root == 2 * n_drg
+    print("\n%s root bodies: %d, expected %d (two per ganglion)" % ("PASS" if n_root == 2 * n_drg else "FAIL", n_root, 2 * n_drg))
     report["pass"] = bool(ok)
     print("\nINTERFACES", "PASS" if ok else "FAIL")
     if a.json:
