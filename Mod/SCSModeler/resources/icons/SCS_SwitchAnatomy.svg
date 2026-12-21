@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Toolbar icon for SCS_SwitchAnatomy: two anatomy model cards (bone and CSF
+  tones from src/ansys/tissue_map.yaml) paired with bidirectional swap arrows.
+  No clipPath for Qt QSvgRenderer compatibility.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- upper-left anatomy card (vertebra tone) -->
+  <rect x="6" y="7" width="26" height="24" rx="4" fill="#e6dcc3" stroke="#3c3c3c" stroke-width="2.2"/>
+  <ellipse cx="19" cy="19" rx="7.5" ry="5.5" fill="#faf9f6" stroke="#3c3c3c" stroke-width="1.8"/>
+  <!-- lower-right anatomy card (CSF tone) -->
+  <rect x="32" y="33" width="26" height="24" rx="4" fill="#bdebf9" stroke="#3c3c3c" stroke-width="2.2"/>
+  <ellipse cx="45" cy="45" rx="7.5" ry="5.5" fill="#faf9f6" stroke="#3c3c3c" stroke-width="1.8"/>
+  <!-- top-right swap arrow (left to right) -->
+  <path d="M 38,14 C 47,14 52,18 52,25" fill="none" stroke="#1f5fbf" stroke-width="3.6" stroke-linecap="round"/>
+  <polygon points="52,29 46.5,21.5 57.5,21.5" fill="#1f5fbf"/>
+  <!-- bottom-left swap arrow (right to left) -->
+  <path d="M 26,50 C 17,50 12,46 12,39" fill="none" stroke="#2ca02c" stroke-width="3.6" stroke-linecap="round"/>
+  <polygon points="12,35 6.5,42.5 17.5,42.5" fill="#2ca02c"/>
+</svg>

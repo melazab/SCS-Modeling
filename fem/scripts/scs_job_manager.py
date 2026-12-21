@@ -361,7 +361,7 @@ class JobManager(QtWidgets.QWidget):
                 if f.tell() > 12000:
                     lines = lines[1:]              # the first line is cut by the seek
                 # the size field prints one line per chunk; keep the log readable
-                lines = [l for l in lines if not l.startswith(("PROGRESS ", "  field "))]
+                lines = [l for l in lines if not l.startswith(("PROGRESS ", "PROGRESS_AT ", "  field "))]
                 tail = "\n".join(lines[-150:])
         self.set_details(tail)
 

@@ -1,7 +1,7 @@
 """App::FeaturePython proxy for `SCS_Montage` -- the interactive per-contact
 current control for the "SCS Potential Field Visualizer".
 
-Mohamed edits N float properties (mA, one per lead contact; + = anode/
+The user edits N float properties (mA, one per lead contact; + = anode/
 source, - = cathode/sink, matching assign_and_solve.py's own convention) in
 the object's Data tab -- N = however many contacts the CURRENT live lead
 has (ensure_contact_properties() below keeps this in sync as leads are
@@ -21,10 +21,9 @@ WHY THE RELOAD LOGIC LIVES IN THE VIEW PROVIDER'S updateData, NOT execute()
 
 `execute()` runs inside the document's own recompute transaction. Calling
 `doc.recompute()` again from inside it (needed to make the sibling pipeline
-objects' ViewObject.Field enum populate/repaint -- see the stale-colour-bar
-comment below) is reentrant into that same transaction, which this repo's
-own rule (fem/README.md, HANDOFF.md: rehearse before trusting an FEM-adjacent
-change) says not to assume is safe without checking. So `execute()` here
+objects' ViewObject.Field enum populate/repaint -- see the stale-color-bar
+comment below) is reentrant into that same transaction, which cannot be assumed
+safe without testing (see fem/README.md). So `execute()` here
 does ONLY the plain-Python half (montage arithmetic, writing the .vtp files,
 recording a Status string) and touches no other document object; the
 ViewProvider observes a monotonically increasing PlotRevision and schedules
@@ -126,22 +125,17 @@ class SCSMontageProxy:
     human-readable Status. Never touches another document object or the Gui
     -- see module docstring for why.
 
-    EVERY CONTACT DEFAULTS TO 0 mA -- no hardcoded source/sink. Mohamed's
-    own words on an earlier version of this panel: "it shouldn't assume
-    what are the cathodes, anodes and inactive electrodes, that's for the
-    user to select!" `SCS_Potential_Visualizer.FCMacro`'s panel computes a
-    role label (source/sink/floating) live from each contact's CURRENT
-    typed value, purely for display -- nothing here or there hardcodes
-    config.SOURCE_CONTACT/SINK_CONTACT as a starting state. That panel's
-    own "Reset to validated bipolar" convenience button was removed
-    2026-09-14 per Mohamed's own review ("I don't like the reset to
-    validated bipolar, dude") -- config.SOURCE_CONTACT/SINK_CONTACT/
-    CURRENT_A now only mean anything as `solve_basis_fields()`'s own
-    combination for computing the stored `V` array (see
-    assign_and_solve.py) and as `scs_montage.default_bipolar_mA()`'s CLI
-    default; there is no UI shortcut back to that specific case any more --
-    typing contact 3 = +1000 mA / contact 5 = -1000 mA reproduces it by
-    hand.
+    EVERY CONTACT DEFAULTS TO 0 mA -- no hardcoded source/sink. Cathode, anode,
+    and inactive contact roles are chosen explicitly rather than assumed.
+    `SCS_Potential_Visualizer.FCMacro`'s panel computes a role label
+    (source/sink/floating) live from each contact's CURRENT typed value, purely
+    for display -- nothing here or there hardcodes
+    config.SOURCE_CONTACT/SINK_CONTACT as a starting state. There is no UI
+    preset shortcut back to the reference bipolar case --
+    config.SOURCE_CONTACT/SINK_CONTACT/CURRENT_A now only apply to
+    `solve_basis_fields()`'s stored `V` array (see assign_and_solve.py) and
+    `scs_montage.default_bipolar_mA()`'s CLI default; typing contact 3 =
+    +1000 mA / contact 5 = -1000 mA reproduces it by hand.
     """
 
     def __init__(self, fp, n_contacts=0):
@@ -425,13 +419,12 @@ class SCSMontageViewProxy:
             # the Qt event loop) does force the refresh, but tested live
             # -- via the MCP execute_code bridge this was built through --
             # it twice made that bridge's GUI dispatch hang for 90+ seconds.
-            # Whether that risk is specific to this RPC bridge or would
-            # also bite a real interactive edit in Mohamed's own session is
-            # untested; a DisplayMode round-trip forces the same internal
-            # rebuild (this is what the "must be Surface before Field is
-            # usable" comment in view_elmer_result.FCMacro is really
-            # describing) and was verified not to hang either way, so use
-            # that instead and avoid the question.
+            # Whether that risk is specific to the RPC bridge or would also
+            # affect an interactive GUI edit is untested; a DisplayMode
+            # round-trip forces the same internal rebuild (this is what the
+            # "must be Surface before Field is usable" comment in
+            # view_elmer_result.FCMacro is really describing) and was verified
+            # not to hang either way, so use that instead and avoid the question.
             pipe.ViewObject.DisplayMode = "Wireframe"
             doc.recompute([pipe])
             pipe.ViewObject.DisplayMode = "Surface"

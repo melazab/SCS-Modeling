@@ -3,9 +3,9 @@
 WHY A SERVER AND NOT A FUNCTION CALL
 
 `fem/scripts/mesh_cost.py` exists so the SCS Mesh Generator panel can say
-"3.5 M tets, ~519-864 MB RAM, ~3 min meshing" BEFORE Mohamed spends twenty
-minutes finding out (see that module's docstring for the 2026-09-14 build
-that implied ~226 M tets and could never have finished). Wiring it into the
+"3.5 M tets, ~519-864 MB RAM, ~3 min meshing" before committing twenty
+minutes to an oversized build (see that module's docstring for the earlier
+build that implied ~226 M tets and could not finish locally). Wiring it into the
 panel runs into two hard constraints that together force this shape:
 
  1. FreeCAD's own Python has NO scipy. Every fem/scripts module the macros
@@ -16,9 +16,11 @@ panel runs into two hard constraints that together force this shape:
     subprocess.
 
  2. The expensive part is per-GEOMETRY, not per-parameter-set.
-    CostModel.__init__ is ~5 s (reading the STLs, densifying them, and
-    building one cKDTree per size-field region); CostModel.estimate() is
-    ~1.5 ms. Re-running a one-shot script per spinbox change would pay the
+    CostModel.__init__ is ~1 min on the extended T6-T12 model the first time
+    (reading the STLs, densifying them, and measuring distances to each
+    size-field region), and a few seconds once the anatomy part is cached
+    (mesh_cost.CACHE_DIR; only the lead is measured per lead);
+    CostModel.estimate() is ~1.5 ms. Re-running a one-shot script per spinbox change would pay the
     5 s every time and be useless as a live readout.
 
 So: this process builds the model ONCE for one lead's geometry, prints a
@@ -81,7 +83,8 @@ def main():
     # CostEstimator.stop() needs a pid it can actually SIGKILL, so it gets
     # one straight from the horse's mouth.
     print(json.dumps(dict(ready=True, ram_gb=ram_gb, n_samples=model.n_samples,
-                          pid=os.getpid())), flush=True)
+                          pid=os.getpid(), cache_hit=model.cache_hit,
+                          setup_s=round(model.setup_seconds, 2))), flush=True)
 
     for line in sys.stdin:
         line = line.strip()

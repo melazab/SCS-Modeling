@@ -38,14 +38,17 @@ import sys
 import FreeCAD
 import FreeCADGui
 
-# Fixed, not derived from __file__: this macro is meant to be copied or
-# symlinked into FreeCAD's Macro directory to appear in the Macro menu, and
-# __file__ then points THERE, not at fem/scripts/ -- confirmed to actually
-# break this way for a sibling macro (SCS_Mesh_Generator.FCMacro) once
-# copied. A symlink wouldn't dodge it either: os.path.abspath() doesn't
-# resolve symlinks. Same fixed-path convention as Elmer (/opt/elmerfem) and
-# CalculiX (/bin/ccx) elsewhere in fem/scripts/.
-sys.path.insert(0, "/home/mohamed/Projects/SCS-Modeling/fem/scripts")
+# Resolve fem/scripts via SCS_MODELING_REPO if set (needed when this macro is
+# copied rather than symlinked into FreeCAD's Macro directory), otherwise follow
+# symlinks from __file__ via os.path.realpath().
+_REPO = os.environ.get("SCS_MODELING_REPO")
+_SCRIPTS = (
+    os.path.join(_REPO, "fem", "scripts")
+    if _REPO
+    else os.path.dirname(os.path.realpath(__file__))
+)
+if _SCRIPTS not in sys.path:
+    sys.path.insert(0, _SCRIPTS)
 import config as C
 import prepare_elmer_result_mm as prep
 

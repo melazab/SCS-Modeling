@@ -29,20 +29,18 @@ except ImportError:                                     # pragma: no cover
     except ImportError:
         from PySide2 import QtCore, QtGui, QtWidgets
 
-# Fixed, not derived from __file__: this macro is routinely copied or
-# symlinked into FreeCAD's Macro directory (~/.local/share/FreeCAD/v26-3/
-# Macro/) to appear in the Macro menu/toolbar, and __file__ then points
-# THERE, not at fem/scripts/ -- deriving the repo root from it silently
-# computed a bogus venv path the one time this was tried from a copy. A
-# symlink wouldn't have helped either: os.path.abspath() doesn't resolve
-# symlinks. NEVER hard-link this file into the Macro directory -- always a
-# symlink (`ln -s`); a hard link silently desyncs from any editor that saves
-# by writing a new file and renaming it over the old one.
-REPO_ROOT = "/home/mohamed/Projects/SCS-Modeling"
+# Resolve via SCS_MODELING_REPO (set by the SCSModeler workbench) or by
+# following symlinks from __file__ (supports standalone symlinks in FreeCAD's
+# Macro directory as well as direct execution). Always symlink rather than
+# copy or hard-link into FreeCAD's Macro directory.
+REPO_ROOT = os.environ.get("SCS_MODELING_REPO") or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+)
 FEM_SCRIPTS_DIR = os.path.join(REPO_ROOT, "fem", "scripts")
 sys.path.insert(0, FEM_SCRIPTS_DIR)
 import async_runner
 import build_mesh
+import mesh_presets
 import config as C
 import live_lead
 import artifacts
@@ -63,7 +61,7 @@ import scs_ui
 # config.py/build_mesh.py/live_lead.py and re-running this macro would
 # otherwise keep running the OLD code with no error.
 import importlib
-for _m in (C, artifacts, build_mesh, live_lead, async_runner, scs_stages, scs_ui):
+for _m in (C, artifacts, build_mesh, mesh_presets, live_lead, async_runner, scs_stages, scs_ui):
     try:
         importlib.reload(_m)
     except Exception:
@@ -105,28 +103,32 @@ LIVE_LEAD_POLL_MS = 1500   # cheap name-scan only -- see correction section abov
 # |E| in the dorsal columns and grey matter changed by at most 0.03 % of its
 # peak at 80 mm, 0.22 % at 50 mm, 0.55 % at 30 mm and 1.5 % at 15 mm. 50 mm
 # keeps that under a quarter of a percent and cuts the mesh by ~40 %.
-# fem/README.md has the table. build_mesh.DEFAULT_PARAMS stays at 0 (whole
-# model) for scripts.
-DEFAULT_CROP_MM = 50.0
+# fem/README.md has the table. Since 2026-11-05 the panel starts from the
+# pilot meshes' fine settings (mesh_presets.PILOT_FINE), which mesh the whole
+# model, so studies compare with the pilots; set a crop by hand for a cheaper
+# mesh. build_mesh.DEFAULT_PARAMS stays at 0 (whole model) for scripts.
+DEFAULT_CROP_MM = mesh_presets.PILOT_FINE["CROP_MM"]
 
-# (region key in build_mesh.DEFAULT_PARAMS FIELDS) -> (property label, default, tooltip)
+# (region key in the FIELDS) -> (property label, default, tooltip). The spin boxes
+# start from mesh_presets.PILOT_FINE (or the document's own settings), not from
+# the numbers here, which only record that preset.
 REGION_CAPTIONS = {"dura": "Dura", "lead": "Lead", "white": "White matter", "canal": "Canal",
                    "fine": "Roots, DRG, vessels", "coarse": "Bone, discs"}
 
 REGION_SPINS = [
-    ("dura",  "Dura Near",  0.25,
+    ("dura",  "Dura Near",  0.10,
      "Element size right at the dura surface -- the ~0.5mm-thick barrier "
      "between epidural fat and CSF. This is what sets whether the dura-leak "
      "check below comes back clean."),
-    ("lead",  "Lead Near",  0.30,
+    ("lead",  "Lead Near",  0.10,
      "Element size right at the CURRENT lead's own surface (contacts + "
      "insulator)."),
-    ("white", "White Near", 0.50,
+    ("white", "White Near", 0.10,
      "Element size right at the white-matter surface (the cord)."),
-    ("canal", "Canal Near", 0.70,
-     "Element size right at the epidural/canal-wall surface."),    ("fine", "Roots / DRG / vessels", 0.30,
+    ("canal", "Canal Near", 0.10,
+     "Element size right at the epidural/canal-wall surface."),    ("fine", "Roots / DRG / vessels", 0.10,
      "Target size at nerve roots, ganglia, vessels and sympathetic structures, mm."),
-    ("coarse", "Bone / discs", 3.0,
+    ("coarse", "Bone / discs", 0.50,
      "Target size at vertebrae and discs, mm; capped by H_Max."),
 
 ]
@@ -165,13 +167,16 @@ PREVIEW_RGB = (1.0, 0.0, 1.0)   # magenta
 
 
 def anatomy_text():
-    """One line: which STL set gets meshed, and the white-matter model."""
+    """One line when the anatomy is NOT the usual one (the fused T6-T12 set with
+    anisotropic white matter), else "": the panel says nothing in the normal
+    case (2026-11-05)."""
+    if C.GEOMETRY == "rado_up4_conformal" and C.SIGMA_ANISO:
+        return ""
     sets = {"rado_up4_conformal": "fused T6-T12 set (rado_up4_conformal)",
             "rado": "RADO's own T10-T12 STLs (STL_files)"}
-    n = sum(len(v) for v in C.TISSUE_BODIES.values())
-    wm = ("anisotropic white matter %.3g / %.3g S/m along the cord" % C.SIGMA_ANISO["white"]
-          if C.SIGMA_ANISO else "isotropic white matter %.4g S/m" % C.SIGMA["white"])
-    return "Anatomy: %s, %d bodies; %s" % (sets.get(C.GEOMETRY, C.GEOMETRY), n, wm)
+    wm = ("anisotropic white matter" if C.SIGMA_ANISO
+          else "isotropic white matter %.4g S/m" % C.SIGMA["white"])
+    return "Anatomy: %s; %s" % (sets.get(C.GEOMETRY, C.GEOMETRY), wm)
 
 
 def get_target_document():
@@ -285,6 +290,28 @@ def _read_preview_vtp(vtp_path):
     return pts, tris, tissue_id
 
 
+def facets_mesh(pts, tris):
+    """A Mesh.Mesh of the triangles tris (k, 3) into pts (n, 3), through a
+    binary STL that FreeCAD reads in C++. Building it from FreeCAD.Vector
+    objects took 6 s per million triangles: 3 minutes with FreeCAD frozen for
+    the 31 M triangles of a 415 M-tet preview (2026-11-06), against 0.4 s per
+    million this way. float32 is the STL's precision (0.03 um at 300 mm)."""
+    import tempfile
+    import numpy as np
+    import Mesh
+    rec = np.zeros(len(tris), dtype=[("normal", "<f4", 3), ("v", "<f4", (3, 3)), ("attr", "<u2")])
+    rec["v"] = np.asarray(pts)[np.asarray(tris)]
+    fd, path = tempfile.mkstemp(prefix="scs-preview-", suffix=".stl")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(b"\0" * 80)
+            f.write(np.uint32(len(rec)).tobytes())
+            f.write(rec.tobytes())
+        return Mesh.Mesh(path)
+    finally:
+        os.unlink(path)
+
+
 def preview_object_name(order_name):
     """Internal object Name for one tissue's preview mesh. The trailing
     "_mesh" is load-bearing, not decoration: FreeCAD's name uniquifier
@@ -313,8 +340,6 @@ def load_preview_by_tissue(doc, vtp_path, order):
     on each Generate Mesh. Tissues that are no longer present in the new
     preview ARE removed, so the group never accumulates stale members.
     Returns (group, {order name: object})."""
-    import Mesh
-
     pts, tris, tissue_id = _read_preview_vtp(vtp_path)
 
     grp = doc.getObject(PREVIEW_GROUP_NAME)
@@ -334,13 +359,7 @@ def load_preview_by_tissue(doc, vtp_path, order):
                   % (tid, len(order)))
             continue
         name = order[tid]
-        sel = tris[tissue_id == tid]
-        flat = []
-        for a, b, c in sel:
-            flat.append(FreeCAD.Vector(*pts[a]))
-            flat.append(FreeCAD.Vector(*pts[b]))
-            flat.append(FreeCAD.Vector(*pts[c]))
-        mesh = Mesh.Mesh(flat)
+        mesh = facets_mesh(pts, tris[tissue_id == tid])
 
         obj_name = preview_object_name(name)
         obj = doc.getObject(obj_name)
@@ -376,14 +395,61 @@ def load_preview_by_tissue(doc, vtp_path, order):
     return grp, made
 
 
+def deliver_mesh(doc, run_dir, report):
+    """Show a finished mesh job's preview in doc and bind the document to its
+    run: what a panel does for the job it watched, and what the panels do for
+    a job that finished while no panel of its document was watching."""
+    import scs_document_cache
+    _grp, made = load_preview_by_tissue(doc, report["preview_vtp"], report["order"])
+    for obj in made.values():
+        if hasattr(obj.ViewObject, "Selectable"):
+            obj.ViewObject.Selectable = False     # see set_preview_picking()
+    live_lead.save_report(run_dir, "mesh_report", report)
+    scs_document_cache.bind_mesh(doc, run_dir, scs_document_cache.run_params(run_dir))
+
+
+def same_document(record, doc):
+    d = record.get("document") or {}
+    return bool(doc.FileName) and d.get("path") == doc.FileName or d.get("name") == doc.Name
+
+
+def shows_run(doc, run_dir):
+    """Whether doc's mesh preview is run_dir's."""
+    group = doc.getObject(PREVIEW_GROUP_NAME)
+    bound = getattr(group, "MeshRunDirectory", "") if group is not None else ""
+    return bool(bound and group.Group) and os.path.abspath(bound) == os.path.abspath(run_dir)
+
+
+def newest_finished_mesh(records, doc):
+    """(record, run directory) of doc's newest Mesh job if it finished after
+    the document was last saved, else None. A job that finished before the
+    save is what the saved document kept (or removed on purpose); a newer job
+    still running or failed means there is nothing new to show."""
+    mine = [r for r in records if r.get("task") == "Mesh" and same_document(r, doc)]
+    if not mine:
+        return None
+    newest = max(mine, key=lambda r: r.get("created") or 0)
+    report, run_dir = newest.get("result"), (newest.get("args") or [None])[0]
+    if newest.get("state") != "completed" or not isinstance(report, dict) or not run_dir:
+        return None
+    if not {"preview_vtp", "order"} <= set(report) or not os.path.isfile(report["preview_vtp"]):
+        return None
+    saved = os.path.getmtime(doc.FileName) if doc.FileName and os.path.isfile(doc.FileName) else 0.0
+    if (newest.get("updated") or 0) <= saved:
+        return None
+    return newest, run_dir
+
+
 class CostEstimator(QtCore.QObject):
     """Owns one long-lived `mesh_cost_server.py` process and turns spinbox
     values into "3.5 M tets, ~519-864 MB RAM, ~3 min meshing" + a severity.
 
     Lifecycle, driven entirely by the panel:
       * `rebuild(lead_dir)` (re)starts the child for one lead's geometry.
-        The child spends ~5 s building its CostModel -- IN ITS OWN PROCESS,
-        so the GUI thread never blocks -- then prints a `ready` line.
+        The child spends a few seconds building its CostModel (about a
+        minute the first time per anatomy set, while mesh_cost caches the
+        anatomy part) -- IN ITS OWN PROCESS, so the GUI thread never
+        blocks -- then prints a `ready` line.
         `state` is "starting" until then.
       * `request(params)` writes one JSON line and returns; the reply comes
         back on `readyReadStandardOutput` and is emitted as `result`.
@@ -637,6 +703,34 @@ def mono_textedit(min_height=90):
     return w
 
 
+# The panel slots a mesh job's runner drives, by signal.
+RUNNER_SLOTS = (("tick", "on_mesh_tick"), ("stage_message", "on_mesh_stage"),
+                ("progress", "_set_mesh_progress"), ("finished_ok", "on_mesh_finished"),
+                ("failed", "on_mesh_failed"), ("aborted", "on_mesh_aborted"))
+
+
+def connect_runner(panel, runner):
+    for signal, slot in RUNNER_SLOTS:
+        getattr(runner, signal).connect(getattr(panel, slot))
+
+
+def disconnect_runner(panel, runner):
+    """Detach a panel from a runner it hands over (a replaced panel's slots
+    must not fire into a deleted widget). Tolerates slots never connected."""
+    for signal, slot in RUNNER_SLOTS:
+        try:
+            getattr(runner, signal).disconnect(getattr(panel, slot))
+        except (RuntimeError, TypeError, AttributeError):
+            pass
+
+
+def is_cluster_runner(runner):
+    """A runner whose job runs on a cluster: a panel runner driven by a
+    RemoteJob, or the RemoteJob itself (the job service resumes one after a
+    restart)."""
+    return getattr(runner, "delegate", None) is not None or hasattr(runner, "job_id")
+
+
 class MeshGeneratorPanel(QtWidgets.QWidget):
     """Mesh controls, resource estimate and per-tissue preview."""
 
@@ -660,14 +754,12 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
 
         self.mesh_runner = async_runner.AsyncProcessRunner(
             self, FEM_VENV_PY, MESH_PREVIEW_SCRIPT, "MESH_PREVIEW_JSON ")
-        self.mesh_runner.tick.connect(self.on_mesh_tick)
-        self.mesh_runner.stage_message.connect(self.on_mesh_stage)
+        # The panel's own runner; mesh_runner points at an adopted job's runner
+        # while one is shown (adopt_running_job), then back here.
+        self._own_runner = self.mesh_runner
         self._remote_note = ""
         self._profile_key = None
-        self.mesh_runner.progress.connect(self._set_mesh_progress)
-        self.mesh_runner.finished_ok.connect(self.on_mesh_finished)
-        self.mesh_runner.failed.connect(self.on_mesh_failed)
-        self.mesh_runner.aborted.connect(self.on_mesh_aborted)
+        connect_runner(self, self.mesh_runner)
 
         outer = QtWidgets.QVBoxLayout(self)
         outer.setContentsMargins(6, 6, 6, 6)
@@ -675,6 +767,7 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
 
         # -- which anatomy gets meshed: config.py's set, not the document ---
         anatomy = QtWidgets.QLabel(anatomy_text())
+        anatomy.setVisible(bool(anatomy.text()))      # only when it is not the usual set
         anatomy.setWordWrap(True)
         anatomy.setStyleSheet("color: gray;")
         anatomy.setToolTip(
@@ -708,17 +801,20 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
             grid.addWidget(lab, row, 2*col)
             grid.addWidget(widget, row, 2*col + 1)
 
+        # A document with no mesh settings of its own starts from the pilots' fine
+        # settings (mesh_presets.py), not build_mesh.DEFAULT_PARAMS.
+        START = mesh_presets.panel_defaults()
         self.h_min = self.spin(
             "Lower clamp on all region sizes, mm. A smaller Near value is raised to this limit.", 0.05, 2.0, 0.05, 3,
-            build_mesh.DEFAULT_PARAMS["H_MIN"])
+            START["H_MIN"])
         self.h_max = self.spin(
             "Upper clamp on every region size, mm. Reducing this refines the entire anatomical box.",
-            0.5, 10.0, 0.25, 3, build_mesh.DEFAULT_PARAMS["H_MAX"])
+            0.5, 10.0, 0.25, 3, START["H_MAX"])
         cell(0, 0, "Smallest", self.h_min)
         cell(0, 1, "Largest", self.h_max)
 
         self._region_defaults = {name: (near, plateau, growth)
-                                 for name, near, plateau, growth in build_mesh.DEFAULT_PARAMS["FIELDS"]}
+                                 for name, near, plateau, growth in START["FIELDS"]}
         self.region_spins = {}
         for n, (region, caption, default, tip) in enumerate(REGION_SPINS):
             # Three decimals: halving 0.25/0.75 gives 0.125/0.375, and a rounded value
@@ -737,7 +833,7 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
         outer.addWidget(size_box)
         import scs_document_cache
         saved = scs_document_cache.document_params(self.doc)
-        self._saved_mesh_params = saved or build_mesh.DEFAULT_PARAMS
+        self._saved_mesh_params = saved or START
         if saved:
             self.h_min.setValue(saved['H_MIN'])
             self.h_max.setValue(saved['H_MAX'])
@@ -755,13 +851,12 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
         self.cost_status.setMinimumHeight(24)
         self.cost_status.setWordWrap(True)
         self.cost_status.setToolTip(
-            "Estimated tetrahedron count, mesh/preview peak RAM and meshing time "
-            "for the parameters above, from fem/scripts/mesh_cost.py -- "
-            "using a volume estimate. Full-anatomy counts are not yet calibrated. RAM is a conservative range, "
-            "including classification and preview sorting, not a measurement. Time covers gmsh only -- "
-            "the size-field precomputation before it is usually the longer "
-            "half. Red means the upper estimate exceeds 80% of currently available RAM and "
-            "Generate Mesh is disabled.")
+            "Estimated tetrahedron count, peak RAM and time for the parameters above, from "
+            "fem/scripts/mesh_cost.py (a volume estimate). RAM is the likely peak of the whole mesh "
+            "job and 1.5x that, calibrated on the Pioneer pilot meshes (414 M tets peaked at 141 GB). "
+            "On the cluster the time is the whole mesh job (16-24 cores); locally it covers gmsh only, "
+            "and the size field before it is usually the longer half. Red means the upper estimate "
+            "exceeds 80% of the RAM budget and Generate Mesh is disabled.")
         outer.addWidget(self.cost_status)
         async_runner.set_status(self.cost_status, "idle", "cost: -")
 
@@ -823,7 +918,56 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
         self._poll_timer.timeout.connect(self.poll_status)
         self._poll_timer.start(LIVE_LEAD_POLL_MS)
         self.restore_mesh_report()
+        self.adopt_running_job()
+        scs_job_service.service().changed.connect(self.on_jobs_changed)
         self.refresh_gates()
+
+    def on_jobs_changed(self):
+        """Adopt a job that appeared after this panel was built. After a
+        restart the job service resumes cluster jobs only once the event loop
+        runs, so a panel built in the same step (the one whose first
+        service() call created it) found nothing to adopt, looked idle while
+        its job ran, and offered to submit it again."""
+        if (self.mesh_runner is self._own_runner and not self.mesh_runner.is_running()
+                and self.mesh_state not in ("running", "aborting")):
+            self.adopt_running_job()
+
+    def adopt_running_job(self):
+        """Show a Mesh job already running for this document -- submitted from
+        a panel this one replaced, or resumed by the job service after a
+        FreeCAD restart -- so the panel follows it and Abort cancels it,
+        instead of looking idle and offering to submit it again."""
+        svc = scs_job_service.service()
+        for ident, runner in list(svc.runners.items()):
+            r = svc.records.get(ident) or {}
+            doc = r.get("document") or {}
+            if r.get("task") != "Mesh" or r.get("state") in J.TERMINAL or not runner.is_running():
+                continue
+            if doc.get("path") != self.doc.FileName and doc.get("name") != self.doc.Name:
+                continue
+            self.mesh_runner = runner
+            connect_runner(self, runner)
+            self._mesh_run_dir = (r.get("args") or [None])[0]
+            self._remote_note = r.get("message") or ""
+            self.set_mesh_state("running")
+            self.stages.start("")
+            self.stages.attach(ident, r.get("created"))
+            # A job resumed after a restart streams its log from where it left
+            # off, so start from the progress the job service saved.
+            running = (r.get("remote") or {}).get("slurm_state") == "RUNNING"
+            saved = (r.get("progress") or 0) if running else -1
+            last = max(getattr(runner, "_last_progress", -1), saved)
+            if last >= 0:
+                self.stages.progress(last)
+            return True
+        return False
+
+    def _release_adopted(self):
+        """After an adopted job ends: back to the panel's own runner (a
+        resumed RemoteJob cannot run a second job)."""
+        if self.mesh_runner is not self._own_runner:
+            disconnect_runner(self, self.mesh_runner)
+            self.mesh_runner = self._own_runner
 
     def set_mesh_state(self, state):
         # Worker callbacks own lifecycle transitions; rendering derives from state.
@@ -1069,7 +1213,8 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
         if busy:
             self.btn_mesh.setToolTip("Abort this document's mesh worker; existing completed artifacts are preserved.")
         elif other_busy:
-            self.btn_mesh.setToolTip("A mesh is running in another document. Switch to that document to monitor or abort it.")
+            self.btn_mesh.setToolTip("A local mesh is running in another document. Switch to that document to "
+                                     "monitor or abort it, or run this one on the cluster, where jobs queue.")
         elif not valid_lead:
             self.btn_mesh.setToolTip(self._live_lead_info["reason"])
         elif too_big:
@@ -1108,6 +1253,13 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
         if profile['backend'] != 'local':
             return {}   # the cluster job sets its own threads from SLURM
         return {v: profile['mesh_threads'] for v in THREAD_ENV_VARS}
+
+    def runs_on_cluster(self):
+        """True when this document's execution profile submits to SLURM."""
+        try:
+            return scs_job_service.service().profile(self.doc)['backend'] == 'slurm'
+        except ValueError:
+            return False
 
     # -- Stage 1: mesh ------------------------------------------------
     def start_mesh(self):
@@ -1212,11 +1364,13 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
             self._remote_note = message[len("HPC: "):]
 
     def on_mesh_aborted(self, msg):
+        self._release_adopted()
         self.set_mesh_state("aborted")
         self.status("aborted", msg)
         self.refresh_gates()
 
     def on_mesh_failed(self, msg):
+        self._release_adopted()
         self.set_mesh_state("failed")
         self.status("failed", "Failed \u2014 see the log")
         self.mesh_detail.setPlainText(msg)
@@ -1224,32 +1378,34 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
         self.refresh_gates()
 
     def on_mesh_finished(self, report):
+        self._release_adopted()
         self.set_mesh_state("completed")
-        import scs_document_cache
         self.mesh_detail.setPlainText(report.get("_stdout_tail", ""))
 
         try:
-            load_preview_by_tissue(self.doc, report["preview_vtp"], report["order"])
-            self.set_preview_picking(False)
+            deliver_mesh(self.doc, self._mesh_run_dir, report)
         except Exception as exc:
             self.set_mesh_state("failed")
             self.status("failed",
                                     "generated but could not load/colour: %s" % exc)
             self.refresh_gates()
             return
-
-        live_lead.save_report(self._mesh_run_dir, "mesh_report", report)
-        scs_document_cache.bind_mesh(self.doc, self._mesh_run_dir,
-                                     scs_document_cache.run_params(self._mesh_run_dir))
         self.show_report(report)
         self.refresh_gates()
 
     def on_dock_closing(self):
         """Release document-owned workers when the document/panel is destroyed."""
         self._poll_timer.stop()
+        try:
+            scs_job_service.service().changed.disconnect(self.on_jobs_changed)
+        except (RuntimeError, TypeError):
+            pass
         self._syncing_cost = True
         if self.mesh_runner.is_running() and not scs_job_service.service().owns(self.mesh_runner):
             self.mesh_runner.abort()
+        elif self.mesh_runner.is_running():
+            # The job service keeps the job; the panel that replaces this one adopts it.
+            disconnect_runner(self, self.mesh_runner)
         self.cost.stop()
 
 
@@ -1257,8 +1413,19 @@ class DocumentMeshPanels(QtWidgets.QStackedWidget):
     """Document-owned forms/jobs, with the active document selecting the visible form.
 
     A switch never retargets a worker callback. Completed, failed, and in-flight
-    states stay with their originating document. Only one mesh runs at a time
-    because the resource estimate assumes exclusive use of available memory.
+    states stay with their originating document. Only one LOCAL mesh runs at a
+    time because the resource estimate assumes exclusive use of this machine's
+    memory. Cluster meshes are not limited: each document submits its own job and
+    SLURM queues them (pending until the account's CPUs are free), so they run
+    in succession without FreeCAD staying open.
+
+    A finished mesh goes into its document even when no panel of that
+    document watched the job end (panels exist only for documents that were
+    active since the dock was built; a restart or a rebuilt dock loses them):
+    whenever the jobs change or a document opens, deliver_finished() loads
+    each open document's newest mesh job that finished after the document
+    was last saved and is not shown (2026-11-06: a finished mesh job whose
+    mesh never appeared in FreeCAD).
     """
     def __init__(self):
         super(DocumentMeshPanels, self).__init__()
@@ -1266,13 +1433,61 @@ class DocumentMeshPanels(QtWidgets.QStackedWidget):
         self.panels = {}
         self.empty = QtWidgets.QLabel("Open a model to generate a mesh.")
         self.addWidget(self.empty)
+        self._documents = None
+        self._delivered = set()      # jobs this dock loaded, or found shown: never loaded again
+        self.deliver_timer = QtCore.QTimer(self)
+        self.deliver_timer.setSingleShot(True)
+        self.deliver_timer.timeout.connect(self.deliver_finished)
+        scs_job_service.service().changed.connect(self.on_jobs_changed)
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self.sync_document)
         self.timer.start(250)
         self.sync_document()
 
+    def on_jobs_changed(self):
+        # After this signal, not inside it: a panel that watched the job loads
+        # its mesh itself (on_mesh_finished) from the same signal.
+        self.deliver_timer.start(0)
+
+    def deliver_finished(self):
+        records = list(scs_job_service.service().records.values())
+        for doc in list(FreeCAD.listDocuments().values()):
+            found = newest_finished_mesh(records, doc)
+            if found is None or found[0]["id"] in self._delivered:
+                continue
+            record, run_dir = found
+            self._delivered.add(record["id"])
+            if shows_run(doc, run_dir):
+                continue
+            panel = self.panels.get(doc.Name)
+            job = (record.get("remote") or {}).get("job_id") or record["id"][:8]
+            FreeCAD.Console.PrintMessage("SCS Mesh Generator: loading the mesh of finished job %s into %s\n"
+                                         % (job, doc.Label))
+            try:
+                deliver_mesh(doc, run_dir, record["result"])
+            except Exception as exc:
+                FreeCAD.Console.PrintError("SCS Mesh Generator: could not load the mesh of job %s into %s: %s\n"
+                                           % (job, doc.Label, exc))
+                if panel is not None:
+                    panel.status("failed", "The finished mesh could not be loaded: %s" % exc)
+                continue
+            if panel is not None and not panel.mesh_runner.is_running():
+                panel.set_mesh_state("completed")
+                try:
+                    panel.show_report(record["result"])
+                except (KeyError, TypeError):
+                    panel.status("done", "Mesh loaded")
+                panel.refresh_gates()
+
     def other_job_running(self, panel):
-        return any(p is not panel and p.mesh_runner.is_running() for p in self.panels.values())
+        """Whether another document's mesh blocks this panel's. Only local meshes
+        exclude each other; a cluster job (a runner driven by a RemoteJob
+        delegate) runs elsewhere and waits in SLURM's queue, so it neither
+        blocks nor is blocked."""
+        if panel.runs_on_cluster():
+            return False
+        return any(p is not panel and p.mesh_runner.is_running() and not is_cluster_runner(p.mesh_runner)
+                   for p in self.panels.values())
 
     def sync_document(self):
         documents = FreeCAD.listDocuments()
@@ -1282,6 +1497,9 @@ class DocumentMeshPanels(QtWidgets.QStackedWidget):
                 self.removeWidget(panel)
                 panel.deleteLater()
                 del self.panels[name]
+        if set(documents) != self._documents:      # a document opened (or closed)
+            self._documents = set(documents)
+            self.deliver_timer.start(0)
         doc = FreeCAD.ActiveDocument
         if doc is None:
             self.setCurrentWidget(self.empty)
@@ -1298,6 +1516,11 @@ class DocumentMeshPanels(QtWidgets.QStackedWidget):
 
     def on_dock_closing(self):
         self.timer.stop()
+        self.deliver_timer.stop()
+        try:
+            scs_job_service.service().changed.disconnect(self.on_jobs_changed)
+        except (RuntimeError, TypeError):
+            pass
         for panel in self.panels.values():
             panel.on_dock_closing()
 
@@ -1305,6 +1528,7 @@ class DocumentMeshPanels(QtWidgets.QStackedWidget):
 def show_panel():
     mw = FreeCADGui.getMainWindow()
     dock = mw.findChild(QtWidgets.QDockWidget, OBJECT_NAME)
+    old = None
     if dock is None:
         dock = QtWidgets.QDockWidget("SCS Mesh Generator", mw)
         dock.setObjectName(OBJECT_NAME)
@@ -1313,14 +1537,21 @@ def show_panel():
         old = dock.widget()
         # Reopening a current panel must not abort jobs or discard edited
         # settings -- unless this macro's code has changed since the panel was
-        # built and no mesh is running in it. Closing the dock only hides it,
-        # so without this new code never showed until FreeCAD restarted.
-        busy = any(p.mesh_runner.is_running() for p in getattr(old, "panels", {}).values())
-        if old is not None and hasattr(old, "sync_document") and (busy or getattr(old, "source", None) == SOURCE):
+        # built. Closing the dock only hides it, so without this new code never
+        # showed until FreeCAD restarted. A running mesh does not pin the old
+        # panel when the job service owns it (every submitted job): the job
+        # keeps running and the new panel adopts it (adopt_running_job). Only
+        # an unowned runner, which replacing would orphan, keeps the old panel.
+        panels = list(getattr(old, "panels", {}).values())
+        running = [p for p in panels if p.mesh_runner.is_running()]
+        orphaned = [p for p in running if not scs_job_service.service().owns(p.mesh_runner)]
+        if old is not None and hasattr(old, "sync_document") and (orphaned or getattr(old, "source", None) == SOURCE):
             old.sync_document()
             dock.show()
             dock.raise_()
             return dock
+        for p in running:              # an older panel's code may not detach itself
+            disconnect_runner(p, p.mesh_runner)
         if old is not None and hasattr(old, "on_dock_closing"):
             old.on_dock_closing()
     dock.setWidget(DocumentMeshPanels())

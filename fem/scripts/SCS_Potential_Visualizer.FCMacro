@@ -23,17 +23,18 @@ except ImportError:                                     # pragma: no cover
     except ImportError:
         from PySide2 import QtCore, QtGui, QtWidgets
 
-# Fixed, not derived from __file__: this macro is meant to be copied or
-# symlinked into FreeCAD's Macro directory to appear in the Macro menu, and
-# __file__ then points THERE, not at fem/scripts/ -- confirmed to actually
-# break this way for a sibling macro once copied. A symlink wouldn't dodge
-# it either: os.path.abspath() doesn't resolve symlinks. NEVER hard-link
-# this file into the Macro directory -- always a symlink (`ln -s`).
-REPO_ROOT = "/home/mohamed/Projects/SCS-Modeling"
+# Resolve via SCS_MODELING_REPO (set by the SCSModeler workbench) or by
+# following symlinks from __file__ (supports standalone symlinks in FreeCAD's
+# Macro directory as well as direct execution). Always symlink rather than
+# copy or hard-link into FreeCAD's Macro directory.
+REPO_ROOT = os.environ.get("SCS_MODELING_REPO") or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+)
 FEM_SCRIPTS_DIR = os.path.join(REPO_ROOT, "fem", "scripts")
 sys.path.insert(0, FEM_SCRIPTS_DIR)
 import async_runner
 import build_mesh
+import mesh_presets
 import config as C
 import live_lead
 import artifacts
@@ -57,7 +58,7 @@ import scs_ui
 # scs_montage_feature.py/live_lead.py and re-running this macro would
 # otherwise keep running the OLD code with no error.
 import importlib
-for _m in (C, artifacts, M, F, live_lead, build_mesh, async_runner, scs_stages, scs_ui):
+for _m in (C, artifacts, M, F, live_lead, build_mesh, mesh_presets, async_runner, scs_stages, scs_ui):
     try:
         importlib.reload(_m)
     except Exception:
@@ -94,9 +95,9 @@ THREAD_ENV_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
 # meshing is the slower of the two stages by roughly this ratio (measured
 # field-of-record default-parameter timings: ~740s mesh vs ~300s solve --
 # see SCS_Mesh_Generator.FCMacro's own module docstring), so it gets 70% of
-# the combined bar and solving gets the remaining 30%. Not claimed to be
-# perfectly calibrated -- monotonic and not wildly misleading is the bar
-# Mohamed's brief actually sets.
+# the combined bar and solving gets the remaining 30%. This weighting is
+# approximate and intended to keep progress monotonic and informative rather
+# than strictly calibrated.
 
 
 def get_target_document():
@@ -118,10 +119,9 @@ def read_shared_mesh_params():
     """SCS_Mesh_Generator.FCMacro's dock's CURRENT size-field values, if
     that dock happens to be open in this same FreeCAD session -- both
     macros run in the same process, so its panel object is just sitting on
-    the Qt object tree, no IPC needed. Falls back to
-    build_mesh.DEFAULT_PARAMS (Mohamed's own brief: "if not, reading
-    build_mesh.DEFAULT_PARAMS as the fallback is fine") if that dock isn't
-    open, or is open but not (yet) the expected panel type."""
+    the Qt object tree, no IPC needed. Otherwise the document's own mesh
+    settings, then the last ones meshed (fem/out/mesh_settings.json), then
+    the Mesh Generator's starting values (mesh_presets.PILOT_FINE)."""
     mw = FreeCADGui.getMainWindow()
     dock = mw.findChild(QtWidgets.QDockWidget, MESH_GENERATOR_DOCK_NAME)
     if dock is not None:
@@ -131,8 +131,8 @@ def read_shared_mesh_params():
                 return panel.mesh_params()
             except Exception as exc:
                 print("SCS Potential Visualizer: could not read Mesh Generator's "
-                      "current parameters (%s) -- falling back to "
-                      "build_mesh.DEFAULT_PARAMS" % exc)
+                      "current parameters (%s) -- falling back to the "
+                      "document's or the default settings" % exc)
     try:
         saved = scs_document_cache.document_params(FreeCAD.ActiveDocument)
         if saved is not None:
@@ -140,7 +140,7 @@ def read_shared_mesh_params():
         with open(os.path.join(C.OUT, 'mesh_settings.json')) as fh:
             return json.load(fh)
     except (OSError, ValueError):
-        return dict(build_mesh.DEFAULT_PARAMS)
+        return mesh_presets.panel_defaults()
 
 
 def get_or_create(doc, name, type_id, parent=None):
@@ -650,7 +650,7 @@ class PotentialVisualizerPanel(QtWidgets.QWidget):
         SCS_Montage document object's own Contact<i>_mA properties in sync
         via F.SCSMontageProxy.ensure_contact_properties(), so the Data tab
         and this dock's spinboxes never disagree about how many contacts
-        exist. Per Mohamed's brief, a new row starts at 0 mA/floating --
+        exist. By design, a new row starts at 0 mA/floating --
         nothing is pre-assigned a role -- and an existing row for a
         contact number that's KEPT (e.g. going from 6 contacts to 4 keeps
         rows 1-4) is not touched here since it isn't rebuilt."""

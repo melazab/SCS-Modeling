@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>SCSModeler</name>
+  <description>Spinal cord stimulation modeling workbench for lead placement, tetrahedral meshing, FEM potential visualization, job management, and anatomy inspection.</description>
+  <version>0.1.0</version>
+  <date>2026-12-21</date>
+  <maintainer>SCS Modeling Contributors</maintainer>
+  <icon>resources/icons/SCS_Modeler.svg</icon>
+  <freecadmin>1.0.0</freecadmin>
+  <content>
+    <workbench>
+      <classname>SCSModelerWorkbench</classname>
+      <subdirectory>./</subdirectory>
+      <icon>resources/icons/SCS_Modeler.svg</icon>
+      <freecadmin>1.0.0</freecadmin>
+    </workbench>
+  </content>
+</package>

@@ -1,8 +1,14 @@
 """Open the shared SCS execution profiles and job monitor."""
 import importlib
+import os
 import sys
-SCRIPTS='/home/mohamed/Projects/SCS-Modeling/fem/scripts'
-if SCRIPTS not in sys.path:sys.path.insert(0,SCRIPTS)
+
+REPO_ROOT = os.environ.get("SCS_MODELING_REPO") or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+)
+SCRIPTS = os.path.join(REPO_ROOT, "fem", "scripts")
+if SCRIPTS not in sys.path:
+    sys.path.insert(0, SCRIPTS)
 # Do not reload the service: its identity and workers must survive macro reruns.
 # The window's own code, and the resource sampler (stopped first, so no
 # second set of polls), are reloaded, so a rerun shows the current UI.

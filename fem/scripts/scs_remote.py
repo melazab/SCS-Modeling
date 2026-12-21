@@ -9,7 +9,9 @@ decides where the work runs. One job is a chain of non-blocking steps:
      produces artifacts this workstation accepts;
   3. upload the run's inputs (lead STLs, params.json with LEAD_DIR rewritten,
      and for a solve the mesh artifacts if the mesh was built here);
-  4. sbatch fem/hpc/mesh_solve.sbatch with the profile's options;
+  4. sbatch fem/hpc/mesh_solve.sbatch with the profile's options (a field
+     section is a few minutes on two cores: it keeps only the profile's
+     account and partition, see section_options);
   5. poll squeue/sacct and stream the job log (PROGRESS lines drive the bar);
   6. on success fetch the published artifacts back into the local run
      directory, rewrite cluster paths, re-check every sha256 and emit
@@ -30,6 +32,7 @@ import time
 from pathlib import Path
 
 from async_runner import QtCore
+from case_basis import CASES_FILE
 import config as C
 import scs_jobs as J
 
@@ -43,7 +46,7 @@ FETCH = [name + '.manifest.json' for name in KEPT] + [
     'preview.vtp', 'preview.vtp.manifest.json',
     'surface_basis.npz', 'surface_basis.npz.manifest.json',
     'surface_basis_bg.npz', 'surface_basis_bg.npz.manifest.json',
-    'mesh_report.json', 'solve_report.json']
+    'mesh_report.json', 'solve_report.json', 'sections/***']
 TERMINAL_SLURM = {'COMPLETED', 'FAILED', 'CANCELLED', 'TIMEOUT', 'OUT_OF_MEMORY',
                   'NODE_FAIL', 'PREEMPTED', 'BOOT_FAIL', 'DEADLINE'}
 
@@ -61,9 +64,42 @@ def signature_inputs():
     return sorted({str(p.resolve().relative_to(root)) for p in paths if p.is_file()})
 
 
+RESOURCE_OPTIONS = ('-n', '--ntasks', '-c', '--cpus-per-task', '--mem', '--mem-per-cpu', '-t', '--time', '-N', '--nodes')
+
+
+def section_options(tokens, local_run, background):
+    """A field image loads the solution and samples one plane: up to ~6x the
+    solution's size in memory (over 48 GB for the 8.9 GB T6-T12 solution's
+    full-length sagittal plane) for a few minutes. The profile is sized for solves (500 GB, 36 h), and a request
+    that size would wait behind them for the group's CPUs, so only its other
+    options (account, partition) are kept."""
+    kept, skip = [], False
+    for t in tokens:
+        if skip:
+            skip = False
+            continue
+        name = t.split('=', 1)[0]
+        if name in RESOURCE_OPTIONS:
+            skip = '=' not in t
+            continue
+        kept.append(t)
+    size_gb = 9.0
+    try:
+        with open(os.path.join(local_run, 'remote.json')) as f:
+            files = json.load(f).get('files', {})
+        size_gb = files['solution_bg.npz' if background else 'solution.npz']/1e9
+    except (OSError, ValueError, KeyError):
+        pass
+    # 4x was too little: a full-length sagittal image of the 8.9 GB T6-T12
+    # solution peaked over 48 GB (job 4194343, OUT_OF_MEMORY, 2026-11-05).
+    mem = max(16, int(8*size_gb + 8))
+    return kept + ['-n', '2', '--mem=%dgb' % mem, '--time=00:30:00']     # short: backfills between big jobs
+
+
 class RemoteJob(QtCore.QObject):
     tick = QtCore.Signal(float)
     progress = QtCore.Signal(int)
+    progress_at = QtCore.Signal(int, float)    # pct, and when the cluster reached it
     stage_message = QtCore.Signal(str)
     finished_ok = QtCore.Signal(dict)
     failed = QtCore.Signal(str)
@@ -80,7 +116,7 @@ class RemoteJob(QtCore.QObject):
         self.profile = J.validate_profile(profile)
         self.host = self.profile['host']
         self.task = task
-        self.stage = {'Mesh': 'mesh', 'Solve': 'solve'}[task]
+        self.stage = {'Mesh': 'mesh', 'Solve': 'solve', 'Section': 'section'}[task]
         self.json_prefix = json_prefix
         self.args = [str(a) for a in args]
         self.local_run = os.path.abspath(self.args[0])
@@ -119,18 +155,26 @@ class RemoteJob(QtCore.QObject):
         return dict(host=self.host, job_id=self.job_id, remote_home=self.remote_home,
                     rel_run=self.rel_run, stage=self.stage, background=self.background,
                     slurm_state=self.slurm_state, offset=self.offset, log_path=self.log_path,
-                    json_prefix=self.json_prefix)
+                    json_prefix=self.json_prefix, report_line=self.report_line)
 
     def start(self):
         self._begin()
-        self._log('Submitting %s to %s (%s)\n' % (self.stage, self.host, self.profile['sbatch_options']))
+        self._log('Submitting %s to %s (%s)\n' % (self.stage, self.host, ' '.join(self.sbatch_options())))
         self._ssh('echo "$HOME"', self._have_home, 'find the remote home directory')
 
     def resume(self, saved):
-        """Reattach to a submitted job after a restart: poll, then fetch."""
+        """Reattach to a submitted job after a restart: poll, then fetch.
+
+        The log is read on from the saved offset, so a report line the last
+        session already read (it was fetching the results when FreeCAD closed)
+        never comes again: it is restored from the record, or, for records
+        saved before it was kept there, from this job's part of the local log
+        (2026-11-06: ventral 3 mm mesh 4191403 "completed without a
+        MESH_PREVIEW_JSON line" after a restart during its fetch)."""
         self.job_id, self.remote_home = saved['job_id'], saved['remote_home']
         self.offset = int(saved.get('offset', 0))
         self.slurm_state = saved.get('slurm_state')
+        self.report_line = saved.get('report_line') or (self._logged_report() if self.offset else None)
         self._begin()
         self._log('\nResumed watching SLURM job %s after a restart\n' % self.job_id)
         self._poll()
@@ -148,6 +192,12 @@ class RemoteJob(QtCore.QObject):
             return
         self.stage_message.emit('HPC: cancelling SLURM job %s' % self.job_id)
         self._ssh('scancel %s' % self.job_id, lambda out: self._poll(), 'cancel the job')
+
+    def sbatch_options(self):
+        options = J.sbatch_options(self.profile)
+        if self.stage == 'section':
+            options = section_options(options, self.local_run, self.background)
+        return options
 
     # -- chain -----------------------------------------------------------
     def _begin(self):
@@ -190,13 +240,22 @@ class RemoteJob(QtCore.QObject):
         if params.get('LEAD_DIR'):
             params['LEAD_DIR'] = self._remote(self.rel_run, 'lead')
         Path(staging, 'params.json').write_text(json.dumps(params, indent=2))
-        include = ['lead/***']
+        include, clear = ['lead/***'], ''
+        if self.stage == 'section':
+            include += ['sections/', 'sections/request.json']
         if self.stage == 'solve':
             include += ['mesh.npz', 'mesh.npz.manifest.json', 'preview.vtp',
                         'preview.vtp.manifest.json', 'mesh_report.json']
+            # A case run (solve_cases.json: one field per current pattern,
+            # fem/scripts/case_basis.py) takes its cases up; a per-contact
+            # solve must not find an older case list left on the cluster.
+            if os.path.isfile(os.path.join(self.local_run, CASES_FILE)):
+                include.append(CASES_FILE)
+            else:
+                clear = ' && rm -f %s' % shlex.quote(self._remote(self.rel_run, CASES_FILE))
         filters = ['--include=' + p for p in include] + ['--exclude=*']
         target = '%s:%s/' % (self.host, self._remote(self.rel_run))
-        self._ssh('mkdir -p %s' % shlex.quote(self._remote(self.rel_run)), lambda _:
+        self._ssh('mkdir -p %s%s' % (shlex.quote(self._remote(self.rel_run)), clear), lambda _:
                   self._rsync(filters + [self.local_run + '/', target], lambda _:
                               self._rsync([staging + '/params.json', target], self._submit,
                                           'upload params.json'), 'upload run inputs'),
@@ -205,8 +264,11 @@ class RemoteJob(QtCore.QObject):
     def _submit(self, out):
         self.stage_message.emit('HPC: submitting')
         run = self._remote(self.rel_run)
+        # The job's own config.py must read the anatomy set this session meshes
+        # (config.GEOMETRY); the mirror sync above already sent that set's files.
         command = ['sbatch', '--parsable', '-J', 'scs-%s' % self.stage,
-                   '-o', run + '/slurm-%j.log'] + J.sbatch_options(self.profile)
+                   '-o', run + '/slurm-%j.log',
+                   '--export=ALL,SCS_GEOMETRY=%s' % C.GEOMETRY] + self.sbatch_options()
         command += [self._remote('fem', 'hpc', 'mesh_solve.sbatch'), run, self.stage,
                     'background' if self.background else 'nobackground']
         self._ssh(' '.join(shlex.quote(c) for c in command), self._submitted, 'submit with sbatch')
@@ -278,6 +340,13 @@ class RemoteJob(QtCore.QObject):
                 self.report_line = line[len(self.json_prefix):]
             elif line.startswith(('RESOURCE ', 'Contact ', 'Active:', '  classified ')):
                 self.stage_message.emit(line.strip())
+            elif line.startswith('PROGRESS_AT '):
+                # mesh_solve.sbatch writes it just before the PROGRESS line it times.
+                try:
+                    _tag, pct, when = line.split()
+                    self.progress_at.emit(max(0, min(100, int(pct))), float(when))
+                except ValueError:
+                    continue
             elif line.startswith('PROGRESS '):
                 try:
                     pct = max(0, min(100, int(line.split(None, 1)[1])))
@@ -286,6 +355,25 @@ class RemoteJob(QtCore.QObject):
                 if pct != self._last_progress:
                     self._last_progress = pct
                     self.progress.emit(pct)
+
+    def _logged_report(self):
+        """The report line of this job, from the local log the last session
+        wrote (the run directory's log is appended across submissions, so only
+        after this job's own "Submitted" line); also restores the log tail."""
+        try:
+            text = Path(self.log_path).read_text(errors='replace')
+        except OSError:
+            return None
+        start = text.rfind('Submitted SLURM job %s\n' % self.job_id)
+        if start < 0:
+            return None
+        text = text[start:]
+        self._tail = text[-64000:]
+        found = None
+        for line in text.splitlines():
+            if line.startswith(self.json_prefix):
+                found = line[len(self.json_prefix):]
+        return found
 
     # -- results ---------------------------------------------------------
     def _fetch(self):

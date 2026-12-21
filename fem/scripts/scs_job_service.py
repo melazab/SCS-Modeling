@@ -96,6 +96,15 @@ class JobService(QtCore.QObject):
             self.store.write(r);self.changed.emit()
         job.updated.connect(save)
         job.stage_message.connect(lambda text,i=ident:self.note(i,text))
+        job.progress_at.connect(lambda pct,when,i=ident:self.began(i,pct,when))
+
+    def began(self, ident, pct, when):
+        """The cluster's time for a progress mark, into the shared stage clock
+        before the mark itself reaches the panels and the Job Manager."""
+        r=self.records.get(ident)
+        if r is None:return
+        import scs_stages
+        scs_stages.StageClock().began(ident,r['task'],pct,when)
 
     def note(self, ident, text):
         r=self.records.get(ident)

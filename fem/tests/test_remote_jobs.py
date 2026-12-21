@@ -8,6 +8,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -18,6 +19,7 @@ import config as C
 import scs_jobs as J
 import scs_remote as R
 import scs_job_service as S
+import scs_stages
 from async_runner import QtCore, AsyncProcessRunner
 
 FAKE_SSH = r'''#!/bin/bash
@@ -202,6 +204,99 @@ class RemoteJobTests(unittest.TestCase):
         self.assertIs(got[0][0], job.failed)
         self.assertIn('FAILED', got[0][1][0])
         self.assertIn('boom', got[0][1][0])
+
+    def test_section_job_is_small_and_brings_its_planes_back(self):
+        # A field section keeps the profile's partition, not its solve-sized
+        # CPUs, memory and time; the request goes up and the planes come back.
+        (self.fake / 'worker.sh').write_text(
+            'run=$1; stage=$2\n'
+            '[[ $stage == section && -f $run/sections/request.json ]] || { echo "no request"; exit 4; }\n'
+            'echo "PROGRESS 20"\n'
+            'echo cut > "$run/sections/axial_s089.5_bg.npz"\n'
+            'echo "SECTION_JSON {\\"files\\": [\\"$run/sections/axial_s089.5_bg.npz\\"]}"\n')
+        (self.run_dir / 'remote.json').write_text(json.dumps(dict(host='fakehost', files={'solution_bg.npz': 8.9e9})))
+        (self.run_dir / 'sections').mkdir()
+        (self.run_dir / 'sections' / 'request.json').write_text(json.dumps(dict(planes=[])))
+        self.profile['sbatch_options'] = '-p smp -n 12 --mem=500gb --time=36:00:00'
+        job = R.RemoteJob(self.profile, 'Section', 'SECTION_JSON ',
+                          [str(self.run_dir), '--background', '--request', str(self.run_dir / 'sections' / 'request.json')])
+        job.start()
+        got = self.wait(job.finished_ok, job.failed)
+        self.assertIs(got[0][0], job.finished_ok, got)
+        submit = (self.fake / 'jobs' / ('%s.submit' % job.job_id)).read_text()
+        self.assertIn(' section background ', submit)
+        self.assertIn('-p smp -n 2 --mem=79gb --time=00:30:00', submit)
+        self.assertNotIn('500gb', submit)
+        self.assertIn('Submitting section to fakehost (-p smp -n 2 --mem=79gb --time=00:30:00)', Path(job.log_path).read_text())
+        self.assertEqual(got[0][1][0]['files'], [str(self.run_dir / 'sections' / 'axial_s089.5_bg.npz')])
+        self.assertEqual((self.run_dir / 'sections' / 'axial_s089.5_bg.npz').read_text(), 'cut\n')
+
+    def test_solve_takes_its_case_list_up_and_clears_a_stale_one(self):
+        (self.fake / 'worker.sh').write_text(
+            'run=$1; stage=$2\n'
+            '[[ $stage == solve ]] || { echo "wrong stage"; exit 4; }\n'
+            'if [[ -f $run/solve_cases.json ]]; then c=$(cat $run/solve_cases.json); else c=none; fi\n'
+            'echo "PROGRESS 50"\n'
+            'echo "SOLVE_JSON {\\"cases\\": \\"$c\\"}"\n')
+        def solve():
+            job = R.RemoteJob(self.profile, 'Solve', 'SOLVE_JSON ', [str(self.run_dir), '--background'])
+            job.start()
+            got = self.wait(job.finished_ok, job.failed)
+            self.assertIs(got[0][0], job.finished_ok, got)
+            return got[0][1][0]['cases']
+        (self.run_dir / 'solve_cases.json').write_text('bipoles')
+        self.assertEqual(solve(), 'bipoles')
+        (self.run_dir / 'solve_cases.json').unlink()
+        self.assertTrue((self.remote_run() / 'solve_cases.json').exists())
+        self.assertEqual(solve(), 'none')
+        self.assertFalse((self.remote_run() / 'solve_cases.json').exists())
+
+    def test_stamped_progress_reaches_the_stage_clock_first(self):
+        # A stage that began while FreeCAD was offline counts from the cluster's time.
+        when = float(int(time.time()) - 3600)
+        (self.fake / 'worker.sh').write_text(WORKER.replace('echo "PROGRESS 10"',
+                                                            'echo "PROGRESS_AT 10 %d"; echo "PROGRESS 10"' % when))
+        with tempfile.TemporaryDirectory() as tmp:
+            stages = Path(tmp) / 'stages.json'
+            store = J.Store(tmp)
+            store.profiles['hpc'] = self.profile
+            with patch.object(S.J, 'Store', return_value=store), \
+                    patch.object(scs_stages.StageClock.__init__, '__defaults__', (stages,)):
+                service = S.JobService()
+                doc = SimpleNamespace(Name='d', Label='D', FileName='/tmp/d.FCStd',
+                                      getObject=lambda _: SimpleNamespace(Profile='hpc'))
+                runner = AsyncProcessRunner(None, sys.executable, 'mesh_preview.py', 'MESH_PREVIEW_JSON ')
+                saved_when_heard = []
+                runner.progress.connect(lambda pct: saved_when_heard.append(
+                    (pct, [j['since'] for j in json.loads(stages.read_text()).values()] if stages.exists() else [])))
+                service.submit(doc, 'Mesh', runner, [str(self.run_dir), str(self.run_dir / 'params.json')], {})
+                got = self.wait(runner.finished_ok, runner.failed)
+            self.assertIs(got[0][0], runner.finished_ok, got)
+            self.assertEqual(saved_when_heard[0], (10, [when]))
+            ident = next(iter(service.records))
+            self.assertEqual(json.loads(stages.read_text())[ident]['since'], when)
+
+    def test_restart_during_the_fetch_keeps_the_report(self):
+        """The last session read the report line, then FreeCAD closed while it
+        fetched: the resumed job reads on past that line, so it must not end
+        "completed without a MESH_PREVIEW_JSON line" (job 4191403, 2026-11-06)."""
+        old = self.job()
+        old._fetch = lambda: None                 # FreeCAD closes before the fetch ends
+        old.start()
+        deadline = time.time() + 20
+        while (old.report_line is None or old.slurm_state != 'COMPLETED') and time.time() < deadline:
+            self.wait(old.updated, timeout=500)
+        self.assertIsNotNone(old.report_line)
+        for timer in old.findChildren(QtCore.QTimer):
+            timer.stop()
+        saved = json.loads(json.dumps(old.state()))
+        legacy = {k: v for k, v in saved.items() if k != 'report_line'}    # a record saved before the fix
+        for state in (saved, legacy):
+            job = self.job()
+            job.resume(state)
+            got = self.wait(job.finished_ok, job.failed)
+            self.assertIs(got[0][0], job.finished_ok, got)
+            self.assertEqual(got[0][1][0]['preview_vtp'], str(self.run_dir / 'preview.vtp'))
 
     def test_service_drives_panel_runner_and_resumes_after_restart(self):
         with tempfile.TemporaryDirectory() as tmp:

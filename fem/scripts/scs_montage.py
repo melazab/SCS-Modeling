@@ -31,27 +31,27 @@ contact 5 -1369.91 V; that table's potentials are literally this array's
 own extrema). `self_check()` below asks this module's *general* montage
 path for that exact case and diffs it against the stored array node-for-
 node, not just eyeballing a min/max. This is the one physics fact this
-module must not get wrong -- see HANDOFF.md's own warning that a
-conservation check ("current in equals current out") once passed a field
-that was wrong by 2.2x; this checks the actual field, not a proxy for it.
+module must not get wrong: a conservation check ("current in equals current
+out") alone can still pass a field that is wrong by a constant factor (e.g. a
+transposed inverse Jacobian gave a 2.2x error while conserving current); this
+checks the actual field, not a proxy for it.
 
-COLOUR-LEGEND CLAMPING -- why every .vtp carries TWO point-data arrays
+COLOR-LEGEND CLAMPING -- why every .vtp carries TWO point-data arrays
 
 FreeCAD's Fem::FemPostPipeline / FemPostClipFilter ViewObject has no
-Python-reachable min/max clamp for its colour legend. Checked directly
-against FreeCAD's own C++ source (this build: ~/Repos/freecad,
-Mod/Fem/Gui/ViewProviderFemPostObject.h/.cpp): the only paint-relevant
-properties are Field, Component, Transparency, PlainColorEdgeOnSurface,
-EdgeColor, NoneFieldColor, LineWidth, PointSize -- there is no Range/Min/Max
-property. The legend's actual min/max is set by the *protected* C++ method
-`ViewProviderFemPostObject::setRangeOfColorBar()`, called only from
-`WriteColorData()` off the selected array's own data range (or the
--0.5/+0.5 default before any real data has been through it once -- the
-"stale colour bar" bug this repo's other worker already hit and fixed by
-toggling Field via "None"). `setRangeOfColorBar` is never exposed to
-Python, and the underlying `Gui::SoFCColorBar::setRange()` lives on a
-Coin3D scene node that isn't reachable from a document object at all. So
-the legend cannot be told "always show -100..100" directly.
+Python-reachable min/max clamp for its color legend. Checked directly
+against FreeCAD's own C++ source (Mod/Fem/Gui/ViewProviderFemPostObject.h/.cpp):
+the only paint-relevant properties are Field, Component, Transparency,
+PlainColorEdgeOnSurface, EdgeColor, NoneFieldColor, LineWidth, PointSize --
+there is no Range/Min/Max property. The legend's actual min/max is set by the
+*protected* C++ method `ViewProviderFemPostObject::setRangeOfColorBar()`,
+called only from `WriteColorData()` off the selected array's own data range
+(or the -0.5/+0.5 default before any real data has been through it once -- the
+"stale color bar" bug worked around by toggling Field via "None").
+`setRangeOfColorBar` is never exposed to Python, and the underlying
+`Gui::SoFCColorBar::setRange()` lives on a Coin3D scene node that isn't
+reachable from a document object at all. So the legend cannot be told "always
+show -100..100" directly.
 
 The workaround here is not a display trick but a second *data* array:
 alongside the true "V_volts", every .vtp also carries "V_clamped_<N>V", the
@@ -63,7 +63,7 @@ what "V_volts" itself contains. Switching ViewObject.Field back to
 thrown away, only what the legend autoscales *against* changes. N defaults
 to the 95th percentile of |V| pooled over the three target tissues'
 *own* vertices for the requested montage (see `choose_clamp_v`) -- checked
-against this repo's actual data rather than assumed, per the brief.
+against this repo's actual data rather than assumed.
 """
 import os
 import sys
@@ -209,24 +209,37 @@ def currents_mA_to_A(currents_mA, n_contacts):
     return currents_mA / 1000.0
 
 
+def _row_weights(currents_mA, archive, n_rows):
+    """Row weights multiplying phi or E: currents in A for a per-contact
+    solution, or case coefficients a (with basis.T @ a = currents_A) for a
+    case solution (solve_cases.py)."""
+    if archive is not None and 'basis' in archive.files:
+        import case_basis
+        basis = archive['basis']
+        currents_A = currents_mA_to_A(currents_mA, basis.shape[1])
+        names = archive['case_names'] if 'case_names' in archive.files else None
+        return case_basis.coefficients(basis, currents_A, case_names=names)
+    return currents_mA_to_A(currents_mA, n_rows)
+
+
 def montage_at_nodes(currents_mA, sol_npz=None):
     """V (volts) at every one of the FEM mesh's own nodes, for arbitrary
-    per-contact currents (as many as this solution.npz has basis fields
-    for -- 8 for the frozen lead, N for a live N-contact one). Used by
-    self_check() (frozen-lead consistency check) and by the live-lead
-    Potential Visualizer indirectly through montage_at_points()."""
-    f, _d, _t = _load_basis(sol_npz)
-    currents_A = currents_mA_to_A(currents_mA, f.values.shape[0])
-    return (currents_A[:, None] * f.values).sum(axis=0)
+    per-contact currents (as many as this solution.npz has contacts for -- 8
+    for the frozen lead, N for a live N-contact one; for a case solution, any
+    linear combination of the solved cases). Used by self_check() and by the
+    live-lead Potential Visualizer indirectly through montage_at_points()."""
+    f, d, _t = _load_basis(sol_npz)
+    w = _row_weights(currents_mA, d, f.values.shape[0])
+    return w @ f.values
 
 
 def montage_at_points(currents_mA, pts, sol_npz=None):
     """V (volts) at arbitrary (N,3) mm points in document coordinates; NaN
     at any point outside the solved FEM domain (TetField's own default)."""
-    f, _d, _t = _load_basis(sol_npz)
-    currents_A = currents_mA_to_A(currents_mA, f.values.shape[0])
-    phi_at_pts = f(pts)  # (n_contacts, N)
-    return (currents_A[:, None] * phi_at_pts).sum(axis=0)
+    f, d, _t = _load_basis(sol_npz)
+    w = _row_weights(currents_mA, d, f.values.shape[0])
+    phi_at_pts = f(pts)  # (n_rows, N)
+    return w @ phi_at_pts
 
 
 _BASIS = {}  # {(path, mtime): NpzFile} -- one entry
@@ -263,8 +276,8 @@ def sample_tissue(tissue, currents_mA, sol_npz=None, surface_path=None):
     10-14% on dura/white/grey for the default bipolar case -- because the
     tet mesh's tissue-labelled boundary does not exactly coincide with the
     true STL surface (fem/README.md: "interfaces are resolved to element
-    size, not followed exactly", and HANDOFF.md's own note that single-ray
-    point classification can invert on a grazing edge). Measured: every
+    size, not followed exactly", and single-ray point classification can invert
+    on a grazing edge). Measured: every
     such point sits within 0.5 mm of the nearest solved FEM node -- exactly
     the coarsest target element size in this mesh, never more -- so this is
     a resolution artifact at the boundary, not points genuinely outside the
@@ -279,7 +292,7 @@ def sample_tissue(tissue, currents_mA, sol_npz=None, surface_path=None):
         if str(basis['verts_' + tissue]) != B.verts_hash(verts):
             raise RuntimeError("'%s' changed since its field was sampled" % tissue)
         phi = basis['phi_' + tissue]
-        return verts, tris, currents_mA_to_A(currents_mA, phi.shape[0]) @ phi
+        return verts, tris, _row_weights(currents_mA, basis, phi.shape[0]) @ phi
     V = montage_at_points(currents_mA, verts, sol_npz=sol_npz)
     nan_mask = np.isnan(V)
     n_nan = int(nan_mask.sum())
@@ -325,9 +338,9 @@ def sample_tissue_E(tissue, currents_mA, sol_npz=None, surface_path=None):
     import surface_basis as B
     if str(basis['verts_' + tissue]) != B.verts_hash(verts):
         raise RuntimeError("'%s' changed since its field was sampled" % tissue)
-    E = basis['E_' + tissue]                                    # (contacts, vertices, 3)
-    currents_A = currents_mA_to_A(currents_mA, E.shape[0])
-    return verts, tris, np.linalg.norm(np.tensordot(currents_A, E, axes=1), axis=1)
+    E = basis['E_' + tissue]                                    # (rows, vertices, 3)
+    w = _row_weights(currents_mA, basis, E.shape[0])
+    return verts, tris, np.linalg.norm(np.tensordot(w, E, axes=1), axis=1)
 
 
 def sample(quantity, tissue, currents_mA, sol_npz=None, surface_path=None):
@@ -474,6 +487,22 @@ def self_check(sol_npz=None, atol=1e-3):
     if basis is not None:                       # run beside the solution, on the cluster
         return bool(basis['self_check_ok']), str(basis['self_check_msg'])
     f, d, _t = _load_basis(sol_npz)
+    if 'basis' in d.files:
+        case_basis = np.asarray(d['basis'], dtype=np.float64)
+        case_names = ([str(n) for n in d['case_names']] if 'case_names' in d.files
+                      else ['case_%d' % (k + 1) for k in range(len(case_basis))])
+        if case_basis.shape[0] != f.values.shape[0] or not np.isfinite(f.values).all():
+            return False, 'case solution basis/phi mismatch or non-finite values'
+        max_diff = 0.0
+        for k in range(len(case_basis)):
+            V_case = montage_at_nodes(case_basis[k] * 1000.0, sol_npz=sol_npz)
+            max_diff = max(max_diff, float(np.abs(V_case - f.values[k]).max()))
+        lo, hi = float(f.values.min()), float(f.values.max())
+        msg = (
+            "case basis self-check (%s): max|diff| = %.3e V; range %.2f to %.2f V"
+            % (', '.join(case_names), max_diff, lo, hi)
+        )
+        return max_diff < atol, msg
     n_contacts = f.values.shape[0]
     if n_contacts < max(C.SOURCE_CONTACT, C.SINK_CONTACT):
         return True, (

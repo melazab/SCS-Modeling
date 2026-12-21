@@ -10,6 +10,9 @@ against that estimate says where a job is (2026-10-23: a job
 started about 5 minutes earlier read 28 %). This shows
 the stage, how long it has been running, a bar only where the worker reports
 real progress (busy otherwise), and an ETA only where it can be measured.
+Until the worker's first PROGRESS line every stage stays grey and there is no
+bar: a cluster job waiting in SLURM's queue (or still uploading) has not
+started its first stage (2026-11-05: a queued mesh read "Size field").
 
 UI only: nothing here is part of the mesh or solve signature.
 """
@@ -32,7 +35,9 @@ MESH_STAGES = ((0, "Size field", True), (60, "Tetrahedra", False), (75, "Tissues
 # under "Save" read as not done (2026-10-24).
 SOLVE_STAGES = ((0, "Tissues", False), (5, "Elmer mesh", False), (12, "Contacts", True),
                 (95, "Save", False), (97, "Surface basis", False))
-STAGES = {"Mesh": MESH_STAGES, "Solve": SOLVE_STAGES}
+# field_section.py: load the solution to 20, then one step per plane.
+SECTION_STAGES = ((0, "Load", False), (20, "Cut", True))
+STAGES = {"Mesh": MESH_STAGES, "Solve": SOLVE_STAGES, "Section": SECTION_STAGES}
 DOWNLOAD = "Download"      # a cluster job's results coming back, after its last stage
 LATE = ("Surface basis", DOWNLOAD)     # cluster-only: their marks appear once a job reaches them
 
@@ -79,7 +84,8 @@ class StageClock:
     times (the status time used to reset to zero when a panel was closed and
     reopened). The Job Manager and the Mesh Generator share the file. A
     stage that began while no panel was watching counts from when one first
-    saw it."""
+    saw it, unless the worker stamped when it got there (cluster jobs do; see
+    began())."""
 
     def __init__(self, path=STAGE_FILE):
         self.path = Path(path) if path else None
@@ -124,6 +130,18 @@ class StageClock:
         j["frac"], j["now"] = frac, now
         return j
 
+    def began(self, ident, task, pct, when):
+        """The worker's own clock for reaching pct (a cluster job's PROGRESS_AT
+        line). Saved before the panels hear of pct, so their update() reads it
+        from the file; a stage that began while FreeCAD was closed or offline
+        then counts from when it began. Only the first time for a stage counts."""
+        k, _name, frac, _ = stage_of(task, pct)
+        j = self.jobs.get(ident)
+        if j is not None and j["stage"] == k:
+            return
+        self.jobs[ident] = dict(stage=k, since=when, f0=frac, t0=when)
+        self._save()
+
     def eta(self, ident):
         j = self.jobs.get(ident)
         if not j or j.get("frac") is None or j.get("f0") is None or j["now"] - j["t0"] < 20:
@@ -156,6 +174,7 @@ class StageView(QtWidgets.QWidget):
         super().__init__(parent)
         self.task, self.clock, self.ident = task, StageClock(None), "panel"
         self._pct, self._started, self._dl, self._reach = 0, None, False, -1
+        self._begun = False          # True from the worker's first PROGRESS line
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(3)
@@ -225,15 +244,19 @@ class StageView(QtWidgets.QWidget):
             self._started = submitted
 
     def start(self, text=""):
-        self._started, self._dl = time.time(), False
+        """A job was submitted. Nothing has run yet: every stage stays grey
+        and there is no bar until progress() reports the worker's first line
+        (a cluster job may wait in the queue for hours first)."""
+        self._started, self._dl, self._begun, self._pct = time.time(), False, False, 0
         self.clock, self.ident = StageClock(None), "panel"
         self._late(None)
-        self.bar.setVisible(True)
-        self.progress(0)
+        self._paint(None, "waiting")
+        self.bar.setVisible(False)
         self.set_caption(text)
 
     def progress(self, pct):
-        self._pct = pct
+        self._pct, self._begun = pct, True
+        self.bar.setVisible(True)
         k, _name, frac, _ = stage_of(self.task, pct)
         self.clock.update(self.ident, self.task, pct)
         self._late(k)
@@ -250,6 +273,13 @@ class StageView(QtWidgets.QWidget):
     def tick(self, note=""):
         """Call every second or so while running: refreshes stage time / ETA."""
         if self._started is None:
+            return
+        if not self._begun:
+            # Queued, uploading or submitting: say so, with the time since
+            # submission; no stage is running yet.
+            total = duration(time.time() - self._started)
+            note = (note[:1].upper() + note[1:]) if note else "Waiting to start"
+            self.set_caption("%s · %s" % (note, total))
             return
         dl = downloading(note) or self._dl             # once downloading, until done/failed
         text = self.clock.text(self.ident, self.task, self._pct, download=dl)    # "Tissues · 4 min"
@@ -278,7 +308,8 @@ class StageView(QtWidgets.QWidget):
     def failed(self, text):
         self._started = None
         self.resources.setVisible(False)
-        k, _n, _f, _ = stage_of(self.task, self._pct, self._dl)
+        # A job that failed before its first stage marks none of them.
+        k = stage_of(self.task, self._pct, self._dl)[0] if self._begun else None
         self._paint(k, "failed")
         self.bar.setVisible(False)
         self.set_caption(text, FAIL_FG)
