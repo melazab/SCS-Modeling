@@ -47,7 +47,10 @@ PAST_ROOT_MM = 0.45     # the course is cut this far past the depth at which it 
 BACK_MM = 1.0           # and kept from this far before the entry face's center (an oblique entry face is not flat)
 REACH_MM = 4.0          # a course that meets no root within this depth stays ended on the sheath
 SINK_MM = 0.35          # the ramus extends this far into the root so root cleanly trims it flush without notching or gaps
-GANGLION_STUB_MAX_MM3 = 2.0   # detached pieces of a ramus poking out the far side of its sympathetic ganglion are trimmed
+IN_GANGLION_MM = np.arange(0.6, 4.01, 0.2)   # a ramus ends at the first of these depths where its end is covered; RADO's run on, some out the far side (a nub), and one cut
+                        # flush with the far side leaves a scar there when conform.py blends the two coincident surfaces
+TURN_MM, TURN_R_MM = 1.0, 0.3   # a grazing ramus is tapered to this radius this far under the ganglion's surface
+MIN_COVER_MM = 0.3      # least depth of that end below the ganglion's surface (more than the 0.25 mm blend reaches)
 SHARED_MM = 1e-3        # vertices this close belong to the face two pieces share
 
 
@@ -87,6 +90,64 @@ def to_root(M, keep, N, root, in_root):
     if not pieces:
         return None, "nothing between its entry face and the root"
     return (pieces[0] if len(pieces) == 1 else m3.Manifold.compose(pieces)), depth
+
+
+def end_in_ganglion(ramus, G):
+    """The ramus outside its ganglion, continued along its own course to the first depth in IN_GANGLION_MM where its whole
+    end lies MIN_COVER_MM under the ganglion's surface. One that only grazes the ganglion is tapered into it from the entry
+    face instead. Returns (solid, record)."""
+    inner = ramus ^ G
+    if inner.volume() < 1e-4:
+        return ramus, None
+    outer = max((ramus - G).decompose(), key=lambda c: c.volume())
+    OV = cKDTree(mk.manifold_tri(outer).reshape(-1, 3))
+    inner = max(inner.decompose(), key=lambda c: (OV.query(mk.manifold_tri(c).reshape(-1, 3))[0] < SHARED_MM).sum())
+    IV = mk.manifold_tri(inner).reshape(-1, 3)
+    F = IV[OV.query(IV)[0] < SHARED_MM]                       # the entry face
+    p = F.mean(0)
+    near = IV[np.linalg.norm(IV - p, axis=1) < 2.5]
+    d = near.mean(0) - p                                      # its course at the entry
+    d /= np.linalg.norm(d)
+    GT = mk.manifold_tri(G)
+    GT = GT[np.linalg.norm(GT.mean(1) - p, axis=1) < 8.0]
+    w = np.random.default_rng(0).dirichlet([1, 1, 1], 60)
+    surface = cKDTree(np.einsum("kj,tjc->ktc", w, GT).reshape(-1, 3))
+    best = None
+    for depth in IN_GANGLION_MM:
+        slab = m3.Manifold.cube([200.0, 200.0, 6.0 + depth]).translate([-100.0, -100.0, -6.0])
+        part = inner ^ slab.transform(to_world(p, d).tolist())
+        PV = mk.manifold_tri(part).reshape(-1, 3)
+        end = PV[(PV - p) @ d > depth - 1e-3]
+        if not len(end):
+            break                                             # past the ramus' own end
+        cover = float(surface.query(end)[0].min())
+        if best is None or cover > best[0]:
+            best = (cover, depth, part)
+        if cover >= MIN_COVER_MM:
+            break
+    if best is None:
+        raise SystemExit("a ramus does not enter its ganglion")
+    cover, depth, part = best
+    out = outer + part
+    turned = cover < MIN_COVER_MM
+    if turned:
+        n_ = np.cross(GT[:, 1] - GT[:, 0], GT[:, 2] - GT[:, 0])
+        n_ = n_[np.linalg.norm(GT.mean(1) - p, axis=1) < 1.0].sum(0)
+        n_ /= np.linalg.norm(n_)                              # the ganglion's outward normal at the entry
+        W = to_world(p, d).tolist()
+        body = ramus - m3.Manifold.cube([8.0, 8.0, 8.0]).translate([-4.0, -4.0, 0.0]).transform(W)
+        body = max(body.decompose(), key=lambda c: c.volume())
+        root_end = body ^ m3.Manifold.cube([4.0, 4.0, 0.3]).translate([-2.0, -2.0, -0.3]).transform(W)
+        tip = p + 0.8 * d - TURN_MM * n_
+        out = body + m3.Manifold.batch_hull([root_end, m3.Manifold.sphere(TURN_R_MM, 32).translate(tip.tolist())])
+        cover, depth = float(surface.query(tip)[0]) - TURN_R_MM, 0.8
+        if cover < MIN_COVER_MM or not InsideTester(*mk.weld(mk.manifold_tri(G), 0))(tip[None])[0]:
+            raise SystemExit("a turned ramus end is only %.2f mm inside its ganglion" % cover)
+    n = len([c for c in out.decompose() if c.volume() > 1e-4])
+    if n != 1:
+        raise SystemExit("a ramus came out of its ganglion fit in %d pieces" % n)
+    return out, dict(removed_mm3=round(ramus.volume() - out.volume(), 3), depth_mm=round(float(depth), 1), cover_mm=round(cover, 2),
+                     turned=bool(turned))
 
 
 def main():
@@ -139,14 +200,8 @@ def main():
             rec.update(to_root="continued through the sheath to the root", sheath_depth_mm=round(depth, 2),
                        through_sheath_mm3=round(plug.volume(), 3))
             how = "continued %.2f mm through the sheath to the root (%.3f mm3)" % (depth, plug.volume())
-        # Trim any stub of the ramus that pokes out the far side of its sympathetic ganglion.
-        g_out = sorted([c for c in (keep - G).decompose() if c.volume() > 1e-4], key=lambda c: -c.volume())
-        g_stubs = [c for c in g_out[1:] if c.volume() < GANGLION_STUB_MAX_MM3]
-        if g_stubs:
-            for st in g_stubs:
-                keep = keep - st
-            rec["ganglion_stubs_mm3"] = [round(c.volume(), 4) for c in g_stubs]
-            how += "; trimmed %d ganglion stub(s) (%.3f mm3)" % (len(g_stubs), sum(c.volume() for c in g_stubs))
+        keep, rec["ganglion_end"] = end_in_ganglion(keep, G)
+        how += "; ends %(depth_mm).1f mm into its ganglion, %(cover_mm).2f mm under its surface" % rec["ganglion_end"] if rec["ganglion_end"] else ""
         rec["kept_mm3"] = round(keep.volume(), 2)
         mk.write_stl(os.path.join(a.out, os.path.basename(f)), mk.manifold_tri(keep), b"src/extend/fit_rami.py")
         report[stem] = rec

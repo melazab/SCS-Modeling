@@ -20,6 +20,7 @@ Rules (FAIL lists clusters over MIN_AREA_MM2 with centre, area and bodies; small
 import argparse
 import glob
 import json
+import multiprocessing
 import os
 import sys
 from collections import defaultdict
@@ -36,6 +37,7 @@ CSF_OK = {"root", "drg", "dura", "white", "grey", "csf"}
 NERVE_BAD = {"epidural", "vertebra", "disc"}
 CHECKED = ("csf", "root", "drg")
 MIN_AREA_MM2 = 0.05
+REACH_MM = 0.1                           # neighbours farther than this (>> --tol) are "open" either way
 END_PLANE_MM = 0.05
 PROXIMAL_SLEEVE_U_MM = 14.0              # inside |u| < 14 mm (sac wall to DRG), roots must be fully wrapped in CSF, never exposed to dura
 
@@ -84,11 +86,34 @@ def clusters(tri, link=0.3):
     return [np.flatnonzero(lab == i) for i in range(n)]
 
 
+CHUNK = 8000
+WORK = {}
+
+
+def neighbours(job):
+    """The tissue nearest each of a chunk of f's faces, "open" where nothing is within the tolerance."""
+    f, idx = job
+    T, files, tol = WORK["tri"][f][idx], WORK["files"], WORK["tol"]
+    lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0)
+    best = np.full(len(T), np.inf); who = np.full(len(T), -1)
+    cand = [g for g in files if g != f and (WORK["box"][g][0] <= hi + tol).all() and (WORK["box"][g][1] >= lo - tol).all()]
+    for k, g in enumerate(cand):
+        G = WORK["tri"][g]                                               # only g's faces that can be within reach
+        G = G[(G.min(1) <= hi + REACH_MM).all(1) & (G.max(1) >= lo - REACH_MM).all(1)]
+        if not len(G):
+            continue
+        d = centre_distance(T, polydata(G))
+        m = d < best
+        best[m], who[m] = d[m], k
+    return np.array([WORK["tis"][cand[k]] if (k >= 0 and best[i] <= tol) else "open" for i, k in enumerate(who)])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("set")
     ap.add_argument("--json")
     ap.add_argument("--tol", type=float, default=0.01)
+    ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--ends", required=True, help="trim_ends.json of the set's build (the declared end planes)")
     a = ap.parse_args()
     files = sorted(glob.glob(os.path.join(a.set, "*.STL")) + glob.glob(os.path.join(a.set, "*.stl")))
@@ -110,22 +135,22 @@ def main():
             if abs(h) < END_PLANE_MM and np.linalg.norm(d - h * n) < rad:
                 return True
         return False
-    pds = {}
+    chunks = []
+    for f in files:
+        if tis[f] in CHECKED:
+            order = np.lexsort(np.round(tri[f].mean(1) / 4.0).T)         # spatially compact chunks meet few neighbours
+            chunks += [(f, order[i:i + CHUNK]) for i in range(0, len(order), CHUNK)]
+    WORK.update(files=files, tri=tri, tis=tis, box=box, tol=a.tol, pds={})
+    near = {f: np.empty(len(tri[f]), "U12") for f in files if tis[f] in CHECKED}
+    with multiprocessing.get_context("fork").Pool(a.workers) as pool:
+        for (f, idx), nb in zip(chunks, pool.imap(neighbours, chunks)):
+            near[f][idx] = nb
     pair_area = defaultdict(float)
     bad = defaultdict(list)
     for f in files:
         if tis[f] not in CHECKED:
             continue
-        T = tri[f]; lo, hi = box[f]
-        best = np.full(len(T), np.inf); who = np.full(len(T), -1)
-        cand = [g for g in files if g != f and (box[g][0] <= hi + a.tol).all() and (box[g][1] >= lo - a.tol).all()]
-        for k, g in enumerate(cand):
-            if g not in pds:
-                pds[g] = polydata(tri[g])
-            d = centre_distance(T, pds[g])
-            m = d < best
-            best[m], who[m] = d[m], k
-        nb = np.array([tis[cand[k]] if (k >= 0 and best[i] <= a.tol) else "open" for i, k in enumerate(who)])
+        T, nb = tri[f], near[f]
         A = area(T)
         for t in np.unique(nb):
             pair_area[(tis[f], t)] += float(A[nb == t].sum())

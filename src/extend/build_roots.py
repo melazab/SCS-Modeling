@@ -60,6 +60,7 @@ EXIT_COAXIAL_MM = 1.2                   # the root is on RADO's root axis from t
 AXIS_STEP_MM = 0.15
 JOIN_BEFORE_MM, JOIN_AFTER_MM = 3.5, 1.5   # a ventral root bends onto its nerve's axis from here before to here after their crossing
 JOIN_TAPER = 0.15                       # and narrows by this fraction, so its end is inside the nerve
+TRUNK_TAPER_MM = 2.5                    # the root starts at rootlet size among its rootlets and widens over this length (no flat shoulder)
 ROOT_GAP_MM = 0.25                      # least surface gap between two different roots in the CSF; the k = 0.25 mm smooth
                                         # union (conform.py) closes gaps below k/2 and would fuse neighbors into one body
 TRUNK_TOP_R = 0.5                                # the root starts thin beside its first rootlets, full size after the last
@@ -501,7 +502,8 @@ def main():
             l_ax = np.linspace(l_in, EXIT_OVERLAP_MM, max(10, int((EXIT_OVERLAP_MM - l_in) / 0.15)))[1:]
             trunk = np.vstack([free, on_axis(l_ax)])
             # the spec radius in the sac, RADO's own at the wall, just inside RADO's core past it
-            rad = np.r_[np.full(len(free), ROOT_R[kind]), np.interp(l_ax, [l_in, 0.0, EXIT_OVERLAP_MM], [ROOT_R[kind], r_core, r_core - 0.05])]
+            rad = np.r_[np.interp(np.r_[0, np.cumsum(np.linalg.norm(np.diff(free, axis=0), axis=1))], [0.0, TRUNK_TAPER_MM], [ROOTLET_R, ROOT_R[kind]]),
+                        np.interp(l_ax, [l_in, 0.0, EXIT_OVERLAP_MM], [ROOT_R[kind], r_core, r_core - 0.05])]
             jobs.append(dict(kind=kind, side=side, nerve=nerve, f=f, s_lo=s_lo, s_hi=s_hi, sJ=sJ, slot=slot, E=E, dE=dE, r_core=r_core,
                              trunk=trunk, rad=rad, n_free=len(free), rootlets=rootlet_paths, rootlet_rad=rootlet_rad))
     report["root_clearance"] = separate_roots(jobs, canal)
