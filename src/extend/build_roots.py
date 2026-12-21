@@ -277,14 +277,19 @@ def main():
                         clear.append((r_q - r_c - ROOTLET_R, rs(s_q, th_q) - r_q - ROOTLET_R))
                 pieces.append(("rootlet%d" % k, tube_along(np.array(pts), np.array(rad_), n=20)))
                 rootlet_paths.append(np.array(pts))
-            # the short root: from the confluence to RADO's root at the sac wall, arriving along it
+            # the short root: from the confluence to RADO's root at the sac wall, arriving coaxial with it
+            # slightly inside the sac wall so the root crosses the wall straight inside its CSF sleeve
             from scipy.interpolate import CubicHermiteSpline
+            P_in = E - 1.2 * dE
             P_end = E + EXIT_OVERLAP_MM * dE
             tin = C - cp(sC + 1.0, thC, rC)
             tin /= np.linalg.norm(tin)
-            Lr = np.linalg.norm(P_end - C)
-            herm = CubicHermiteSpline([0.0, 1.0], np.array([C - 1.0 * tin, P_end]), np.array([tin * (Lr + 1.0), dE * (Lr + 1.0)]))
-            trunk = herm(np.linspace(0, 1, max(12, int((Lr + 1.0) / 0.15))))
+            Lr = np.linalg.norm(P_in - C)
+            herm = CubicHermiteSpline([0.0, 1.0], np.array([C - 1.0 * tin, P_in]), np.array([tin * (Lr + 1.0), dE * (Lr + 1.0)]))
+            trunk_curve = herm(np.linspace(0, 1, max(12, int((Lr + 1.0) / 0.15))))
+            n_exit = max(10, int(np.linalg.norm(P_end - P_in) / 0.15))
+            trunk_exit = np.linspace(P_in, P_end, n_exit)[1:]
+            trunk = np.vstack([trunk_curve, trunk_exit])
             trunk_in = trunk
             rad = np.full(len(trunk), ROOT_R[kind])
             pieces.append(("root", tube_along(trunk, rad, n=28)))

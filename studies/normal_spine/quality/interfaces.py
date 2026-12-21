@@ -35,6 +35,7 @@ NERVE_BAD = {"epidural", "vertebra", "disc"}
 CHECKED = ("csf", "root", "drg")
 MIN_AREA_MM2 = 0.05
 END_PLANE_MM = 0.05
+PROXIMAL_SLEEVE_U_MM = 14.0              # inside |u| < 14 mm (sac wall to DRG), roots must be fully wrapped in CSF, never exposed to dura
 
 
 def tissue_of(path):
@@ -95,6 +96,12 @@ def main():
     ends = [(np.array(r["point"]), np.array(r["normal"]) / np.linalg.norm(r["normal"]), r["radius"] + 0.5)
             for r in json.load(open(a.ends))["regions"]]
 
+    cl_path = os.path.join(a.set, "centreline.json")
+    frame = None
+    if os.path.isfile(cl_path):
+        import build_canal as bc
+        frame = bc.Frame(json.load(open(cl_path)))
+
     def on_end_plane(c):
         for p, n, rad in ends:
             d = c - p; h = d @ n
@@ -121,11 +128,18 @@ def main():
         for t in np.unique(nb):
             pair_area[(tis[f], t)] += float(A[nb == t].sum())
         C = T.mean(1)
+        u_abs = None
+        if frame is not None and tis[f] == "root":
+            s_c = frame.s_of(C)
+            p_c, _, eu_c, _ = frame.at(s_c)
+            u_abs = np.abs(((C - p_c) * eu_c).sum(1))
         for i, t in enumerate(nb):
             if t == "open" and on_end_plane(C[i]):
                 continue
             if t == "open" or (tis[f] == "csf" and t not in CSF_OK) or (tis[f] != "csf" and t in NERVE_BAD):
                 bad[(tis[f], t)].append((f, i))
+            elif tis[f] == "root" and t == "dura" and u_abs is not None and u_abs[i] < PROXIMAL_SLEEVE_U_MM:
+                bad[("root", "dura_proximal")].append((f, i))
     print("contact area by tissue pair (mm2), tolerance %.3f mm:" % a.tol)
     for (t1, t2), A in sorted(pair_area.items()):
         print("  %-6s %-12s %12.2f" % (t1, t2, A))

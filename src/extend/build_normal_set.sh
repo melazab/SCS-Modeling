@@ -71,13 +71,14 @@ fi
 if run prune; then
   # v16c: no vasculature (assemble_set.py VESSELS = False); prune_vessels, build_radicular and connect_vessels are not run
   "${CAP[@]}" $PY src/extend/trim_ends.py prepare $G/normal_t6_t11_assembled  # bodies past shared end planes (no coplanar caps)
+  "${CAP[@]}" $PY src/extend/root_csf.py --set $G/normal_t6_t11_assembled --roots $G/normal_t6_t11_roots --rado STL_files
 fi
 if run conform; then
   # The root junction blend peaks at ~85 GB after the splice, past this cap: v16e ran this step's commands on a
   # cluster node (24 cores, 140 GB, 26 min).
   rm -rf $G/normal_t6_t11_conformal
   "${CAP[@]}" $PY src/extend/conform.py --src $G/normal_t6_t11_assembled --out $G/normal_t6_t11_conformal --workers $W \
-      --priority grey,white,drg,sympathetic,root,blood,csf,dura,epidural,disc,vertebra --min-piece 0.2 --split root \
+      --priority grey,white,drg,root,sympathetic,blood,csf,dura,epidural,disc,vertebra --min-piece 0.2 --split root \
       --junction-blend root:DorsolBranch:DorsalRoots                            # smooth where ventral roots join the spinal nerves
   "${CAP[@]}" $PY src/extend/trim_ends.py trim $G/normal_t6_t11_conformal $G/normal_t6_t11_assembled/trim_ends.json  # one cut per end plane
   $PY src/extend/depinch_set.py $G/normal_t6_t11_conformal                     # zero-volume fins and pinch edges conform left

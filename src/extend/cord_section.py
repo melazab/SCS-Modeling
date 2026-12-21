@@ -413,12 +413,12 @@ def canal_section(spec, rulers, x, cord, n=288, ventral_wall=None, bone_polar=No
     S = np.c_[shape[:, 0] * sac_w / 2,
               np.where(shape[:, 1] >= 0, 0.5 * (v_hi + v_lo) + shape[:, 1] * 0.5 * (v_hi - v_lo),
                        0.5 * (v_hi + v_lo) + shape[:, 1] * 0.5 * (v_hi - v_lo))]
-    if bone_polar is not None:
+    if bone_polar is not None and not bone_gives_way:
         # fit the front half of the sac to the bodies and discs: wherever its dura would reach the bone,
         # pull it in, leaving the ventral epidural corridor on the midline and 0.3 mm at the sides, and at
         # least `csf_floor` of CSF around the cord (the backs of bodies and discs are concave, so a midline
         # fit alone let the dura clip their corners). When ventral_bone_gives_way is enabled, keep the
-        # full ventral CSF floor (vmin) and let the bony canal yield to the epidural space.
+        # smooth anatomical sac profile without angular-sector denting and let the bony canal yield.
         th_b, R_b = bone_polar
         th = np.arctan2(S[:, 1], S[:, 0])
         r = np.hypot(S[:, 0], S[:, 1])

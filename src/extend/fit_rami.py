@@ -43,10 +43,11 @@ from inside import InsideTester  # noqa: E402
 
 PREFIX = "T8-10 - "
 RAMI = ("neuro_sympathetic_c", "neuro_sympathetic_d")
-PAST_ROOT_MM = 0.25     # the course is cut this far past the depth at which it meets the root (the root takes the overlap)
+PAST_ROOT_MM = 0.45     # the course is cut this far past the depth at which it meets the root (root outranks sympathetic in conform)
 BACK_MM = 1.0           # and kept from this far before the entry face's center (an oblique entry face is not flat)
 REACH_MM = 4.0          # a course that meets no root within this depth stays ended on the sheath
-SINK_MM = 0.1           # the ramus ends this far inside the root, along its course
+SINK_MM = 0.35          # the ramus extends this far into the root so root cleanly trims it flush without notching or gaps
+GANGLION_STUB_MAX_MM3 = 2.0   # detached pieces of a ramus poking out the far side of its sympathetic ganglion are trimmed
 SHARED_MM = 1e-3        # vertices this close belong to the face two pieces share
 
 
@@ -138,6 +139,14 @@ def main():
             rec.update(to_root="continued through the sheath to the root", sheath_depth_mm=round(depth, 2),
                        through_sheath_mm3=round(plug.volume(), 3))
             how = "continued %.2f mm through the sheath to the root (%.3f mm3)" % (depth, plug.volume())
+        # Trim any stub of the ramus that pokes out the far side of its sympathetic ganglion.
+        g_out = sorted([c for c in (keep - G).decompose() if c.volume() > 1e-4], key=lambda c: -c.volume())
+        g_stubs = [c for c in g_out[1:] if c.volume() < GANGLION_STUB_MAX_MM3]
+        if g_stubs:
+            for st in g_stubs:
+                keep = keep - st
+            rec["ganglion_stubs_mm3"] = [round(c.volume(), 4) for c in g_stubs]
+            how += "; trimmed %d ganglion stub(s) (%.3f mm3)" % (len(g_stubs), sum(c.volume() for c in g_stubs))
         rec["kept_mm3"] = round(keep.volume(), 2)
         mk.write_stl(os.path.join(a.out, os.path.basename(f)), mk.manifold_tri(keep), b"src/extend/fit_rami.py")
         report[stem] = rec

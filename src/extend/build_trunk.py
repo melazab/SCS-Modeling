@@ -28,7 +28,7 @@ import build_canal as bc  # noqa: E402
 PREFIX = "T8-10 - "
 SEGMENT = "neuro_sympathetic_a-"
 STEP_MM = 0.25
-SMOOTH_LAM = 30.0                    # smoothing-spline penalty on the centreline (mm^3); removes the segment kinks only
+SMOOTH_LAM = 8.0                     # smoothing-spline penalty on the centreline (mm^3); removes segment kinks while staying centered in ganglia
 
 
 def main():
