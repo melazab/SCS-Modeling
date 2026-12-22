@@ -59,6 +59,7 @@ it then works on an ungrouped document, and isolate needs to hide bodies ACROSS
 groups, which group-level flags cannot express without leaving the tree's
 checkboxes lying about what is actually on screen.
 """
+import importlib
 import os
 import sys
 
@@ -68,16 +69,22 @@ import FreeCADGui
 # FreeCAD 1.0+ ships the PySide shim; the explicit fallbacks are for a build
 # where it is missing and the real binding has to be named.
 try:
-    from PySide import QtCore, QtWidgets
+    from PySide import QtCore, QtGui, QtWidgets
 except ImportError:                                     # pragma: no cover
     try:
-        from PySide6 import QtCore, QtWidgets
+        from PySide6 import QtCore, QtGui, QtWidgets
     except ImportError:
-        from PySide2 import QtCore, QtWidgets
+        from PySide2 import QtCore, QtGui, QtWidgets
 
 REPO = os.environ.get("SCS_MODELING_REPO",
                       os.path.expanduser("~/Projects/SCS-Modeling"))
 OBJECT_NAME = "SCS_TissueVisibilityDock"   # so a second run re-uses the dock
+
+_FREECAD_DIR = os.path.join(REPO, "src", "freecad")
+if _FREECAD_DIR not in sys.path:
+    sys.path.insert(0, _FREECAD_DIR)
+import scs_ui  # noqa: E402
+scs_ui = importlib.reload(scs_ui)
 
 # Group labels, minus their numeric prefix, so the panel reads the same as the
 # tree make_tissue_groups.py builds. Kept as a display-only lookup: a tissue
@@ -191,55 +198,106 @@ def tissue_of_bodies(doc):
     return [(t, by_tissue[t]) for t in ordered], unplaced
 
 
+def _tissue_appearance(tissue, bodies, fallback_rgb=None):
+    """Read (rgb, transparency) from the tissue's first body, falling back to
+    LineColor (for 1D fiber curves) and tissue_map.yaml's color_rgb."""
+    for b in bodies:
+        vo = getattr(b, "ViewObject", None)
+        if vo is None:
+            continue
+        if tissue == "fibers":
+            try:
+                return tuple(vo.LineColor[:3]), 0.0
+            except Exception:
+                pass
+        rgb, tr = None, 0.0
+        try:
+            sa = vo.ShapeAppearance
+            if sa:
+                rgb = tuple(sa[0].DiffuseColor[:3])
+                tr = float(sa[0].Transparency)
+        except Exception:
+            pass
+        if rgb is None:
+            try:
+                rgb = tuple(vo.ShapeColor[:3])
+            except Exception:
+                pass
+        try:
+            tr = max(tr, float(getattr(vo, "Transparency", 0)) / 100.0)
+        except Exception:
+            pass
+        if rgb is not None:
+            return rgb, min(max(tr, 0.0), 0.95)
+    if fallback_rgb:
+        return tuple(c / 255.0 for c in fallback_rgb), 0.0
+    return (0.6, 0.6, 0.6), 0.0
+
+
 class TissuePanel(QtWidgets.QWidget):
-    """The dock's contents: a header row of bulk actions, then one row per tissue."""
+    """The dock's contents: summary header, bulk actions, and one row per tissue."""
 
     def __init__(self, doc):
         super(TissuePanel, self).__init__()
-        self.doc = doc
+        self.doc, self.doc_name = doc, doc.Name
         self.rows = []                     # [(tissue, [body, ...], checkbox), ...]
         self.updating = False              # guard so refresh() does not re-fire toggles
 
+        _bi, _lu, parse_tissue_map, _m = load_resolver()
+        tissues_cfg = parse_tissue_map(os.path.join(REPO, "src", "ansys", "tissue_map.yaml"))
+        fallback_colors = {t["name"]: t.get("color_rgb") for t in tissues_cfg}
         groups, unplaced = tissue_of_bodies(doc)
+        self.groups_count = len(groups)
         self.all_bodies = [b for _t, bodies in groups for b in bodies] + unplaced
 
         outer = QtWidgets.QVBoxLayout(self)
-        outer.setContentsMargins(6, 6, 6, 6)
-        outer.setSpacing(4)
+        scs_ui.dock_margins(outer)
 
-        head = QtWidgets.QLabel("<b>%s</b> &mdash; %d bodies, %d tissues"
-                                % (doc.Label, len(self.all_bodies), len(groups)))
-        head.setWordWrap(True)
-        outer.addWidget(head)
+        self.head = QtWidgets.QLabel("")
+        self.head.setWordWrap(True)
+        outer.addWidget(self.head)
 
         bulk = QtWidgets.QHBoxLayout()
+        bulk.setSpacing(6)
         for text, tip, slot in (
                 ("All", "Show every body", self.show_all),
                 ("None", "Hide every body", self.hide_all),
                 ("Invert", "Show what is hidden, hide what is shown", self.invert)):
             b = QtWidgets.QPushButton(text)
+            b.setMinimumHeight(26)
+            b.setCursor(QtCore.Qt.PointingHandCursor)
+            b.setStyleSheet(scs_ui.subtle_button_style(b, padding="3px 10px"))
             b.setToolTip(tip)
             b.clicked.connect(slot)
             bulk.addWidget(b)
         outer.addLayout(bulk)
+        outer.addWidget(scs_ui.divider())
 
         grid = QtWidgets.QGridLayout()
-        grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(2)
+        grid.setContentsMargins(0, 2, 0, 0)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(4)
         for r, (tissue, bodies) in enumerate(groups):
+            rgb, tr = _tissue_appearance(tissue, bodies, fallback_colors.get(tissue))
+            sw = scs_ui.swatch(rgb, size=12, transparency=tr)
             cb = QtWidgets.QCheckBox("%s  (%d)"
                                      % (TITLES.get(tissue, tissue.replace("_", " ")),
                                         len(bodies)))
-            cb.setToolTip("%s -- %d bodies" % (tissue, len(bodies)))
+            cb.setToolTip("%s — %d bodies" % (tissue, len(bodies)))
             cb.setTristate(True)           # partial state when some are hidden
             cb.clicked.connect(self.make_toggle(bodies))
-            only = QtWidgets.QPushButton("only")
+            only = QtWidgets.QPushButton("Only")
             only.setToolTip("Isolate: show this tissue and hide everything else")
             only.setFixedWidth(48)
+            only.setMinimumHeight(22)
+            only.setCursor(QtCore.Qt.PointingHandCursor)
+            only.setStyleSheet(scs_ui.subtle_button_style(only, radius=3, padding="2px 6px"))
             only.clicked.connect(self.make_isolate(bodies))
-            grid.addWidget(cb, r, 0)
-            grid.addWidget(only, r, 1)
+            grid.addWidget(sw, r, 0)
+            grid.addWidget(cb, r, 1)
+            grid.addWidget(only, r, 2)
             self.rows.append((tissue, bodies, cb))
+        grid.setColumnStretch(1, 1)
         grid.setRowStretch(len(groups), 1)
 
         holder = QtWidgets.QWidget()
@@ -251,13 +309,27 @@ class TissuePanel(QtWidgets.QWidget):
         outer.addWidget(scroll, 1)
 
         if unplaced:
-            note = QtWidgets.QLabel(
-                "<i>%d object(s) with no tissue &mdash; not controlled here</i>"
-                % len(unplaced))
-            note.setWordWrap(True)
+            note = scs_ui.hint("%d object(s) with no tissue — not controlled here" % len(unplaced))
             outer.addWidget(note)
 
         self.refresh()
+        self.sync = QtCore.QTimer(self)
+        self.sync.setInterval(1000)
+        self.sync.timeout.connect(self.tick)
+        self.sync.start()
+
+    def tick(self):
+        """Keep checkboxes synced with Spacebar/tree edits and close if the document closes."""
+        if not scs_ui.doc_alive(self.doc_name):
+            self.shutdown()
+            scs_ui.close_dock(self)
+            return
+        if self.isVisible():
+            self.refresh()
+
+    def shutdown(self):
+        if hasattr(self, "sync"):
+            self.sync.stop()
 
     # -- helpers ----------------------------------------------------------
     def make_toggle(self, bodies):
@@ -310,14 +382,19 @@ class TissuePanel(QtWidgets.QWidget):
         """
         self.updating = True
         try:
+            vis_total = 0
             for _tissue, bodies, cb in self.rows:
                 on = sum(1 for b in bodies if b.Visibility)
+                vis_total += on
                 if on == 0:
                     cb.setCheckState(QtCore.Qt.Unchecked)
                 elif on == len(bodies):
                     cb.setCheckState(QtCore.Qt.Checked)
                 else:
                     cb.setCheckState(QtCore.Qt.PartiallyChecked)
+            self.head.setText(
+                "<b>%s</b> &mdash; %d / %d visible · %d tissues"
+                % (self.doc.Label, vis_total, len(self.all_bodies), self.groups_count))
         finally:
             self.updating = False
 
@@ -343,11 +420,16 @@ def show_panel():
     # button twice does not leave two panels fighting over the same document.
     dock = mw.findChild(QtWidgets.QDockWidget, OBJECT_NAME)
     if dock is None:
-        dock = QtWidgets.QDockWidget("Tissue visibility", mw)
+        dock = QtWidgets.QDockWidget("Tissues", mw)
         dock.setObjectName(OBJECT_NAME)
-        mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
+        scs_ui.attach_dock(mw, dock)
+        scs_ui.install_close_hook(dock)
+    old = dock.widget()
+    if old is not None and hasattr(old, "shutdown"):
+        old.shutdown()
     dock.setWidget(panel)
-    dock.setWindowTitle("Tissue visibility — %s" % doc.Label)
+    dock.setWindowTitle("Tissues")
+    dock.setToolTip("Tissue visibility — %s" % doc.Label)
     dock.show()
     dock.raise_()
     return dock

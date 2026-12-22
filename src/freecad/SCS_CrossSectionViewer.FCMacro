@@ -5,14 +5,13 @@ and show the solved field on the cut.
 FreeCAD's own clipping (View -> Clipping plane) cuts along X, Y, Z or one
 typed-in direction. The cord bends ~37 degrees between T6 and T12, so a fixed
 direction cuts every level but one obliquely. This panel puts the cut
-perpendicular to the cord centreline at any position along it, so every level
-is a true axial section, and fills the cut faces, which FreeCAD's clip leaves
-hollow. It is an inspection tool for the STLs: each body the cut crosses is
-listed with its section area; Closed counts the outlines that close into loops
-(the outer edge, plus one per hole, e.g. the white matter's edge around the
-grey matter), Open the cut lines that end without meeting themselves, which
-means the mesh has a gap or a non-manifold edge at this plane. Open ones are
-drawn in red and listed first, and the area of such a body is unreliable.
+perpendicular to the cord centerline at any position along it, so every level
+is a true axial section, and fills the cut faces with shaded CAD-grade caps.
+It also serves as an inspection tool for the STLs: each body the cut crosses is
+listed with its color swatch and section area; Closed counts the outlines that
+close into loops (the outer edge, plus one per hole, e.g., the white matter's
+edge around the gray matter), and Open counts cut lines that end without closing
+(a gap or non-manifold edge at this plane, highlighted in red and listed first).
 
 THE PANEL
 ---------
@@ -21,12 +20,12 @@ THE PANEL
   Plane  Axial | Sagittal | Coronal
                              Axial is perpendicular to the cord at Position.
                              Sagittal is the plane x = const: the cord's
-                             centreline lies in one such plane (x = x0), so it
+                             centerline lies in one such plane (x = x0), so it
                              is a true sagittal plane at every level.
                              Coronal is the anteroposterior cut: the plane
                              through the cord at the Level, perpendicular to
                              its posterior direction, Position mm behind the
-                             centreline (flat, so it leaves the curved cord
+                             centerline (flat, so it leaves the curved cord
                              slowly away from the Level: ~1 mm at 25 mm).
   Level                      jump to a vertebra: its volume centroid projected
                              on the cord (scs_levels.py; the labels point at
@@ -35,9 +34,9 @@ THE PANEL
                              cut it only moves the camera; a coronal cut
                              touches the cord there.
   Position                   slider + box. Axial: mm along the extended
-                             centreline from its caudal end. Sagittal: mm from
+                             centerline from its caudal end. Sagittal: mm from
                              the midline (x0), + toward the patient's left.
-                             Coronal: mm from the centreline, + posterior.
+                             Coronal: mm from the centerline, + posterior.
                              Drag to scrub; arrow keys, PgUp / PgDn step once
                              the slider has focus.
   View from  Below | Above   Below keeps the cranial side and looks up at it
@@ -50,73 +49,56 @@ THE PANEL
   Show  Beyond | Thin slice  everything past the cut, or only a slice of the
                              given thickness (a pure 2D section at ~0.1 mm).
                              A thin slice of hollow shells is empty, so it
-                             turns Fill cut faces on (and off brings Beyond back)
+                             turns Fill cut faces on (and off brings Beyond back).
   Fill cut faces / Faces filled   one toggle: outlines and the table follow the
-                             slider live; the faces fill in FILL_DELAY_MS after
-                             it stops.
+                             slider live; shaded section caps fill in after the
+                             slider rests, matching each body's color and
+                             transparency.
   Field on cut / Field shown  the solved field painted on the same cut faces,
-                             in place of the tissue colours: the geometry is
-                             exactly the bodies shown, coloured by the field of
+                             in place of the tissue colors: the geometry is
+                             exactly the bodies shown, colored by the field of
                              the Potential Visualizer's montage (SCS_Montage:
                              its currents and waveform phase). The lead keeps
-                             its own colours; everything is outlined on top.
+                             its own colors; everything is outlined on top.
     Quantity                 potential; |E|; the second difference of the
                              potential along x (patient left), y (posterior),
                              z (rostral) or along the cord, over 1.35 mm (the
                              internode of a 12.8 um fiber: the activating
                              function such a fiber sees).
-    Limit  Auto              colour limit; Auto takes it from the cord's
-                             pixels (white and grey matter). FreeCAD's colour
-                             bar, as on the Visualizer's surfaces: signed
-                             quantities from -limit (blue) to +limit (red),
-                             green at 0 (ground); |E| from 0 (blue) up.
+    Limit  Auto              color limit; Auto takes it from the cord's pixels
+                             (white and gray matter). FreeCAD's color bar, as
+                             on the Visualizer's surfaces: signed quantities
+                             from -limit (blue) to +limit (red), green at 0
+                             (ground); |E| from 0 (blue) up.
     Compute field here       makes the image for this plane and montage, where
                              the solution is: on the cluster a short job
                              (2 CPUs) in the Job Manager. A new amplitude or
-                             phase recolours at once; a new plane or montage
+                             phase recolors at once; a new plane or montage
                              pattern needs a new image.
 
-FIELD IMAGES
-------------
-The solution stays where it was solved (~9 GB at T6-T12), so the image is made
-there (field_section.py) and only it comes back:
-<run>/sections/<plane>__<montage>[_bg].npz. It covers every body that was
-visible when it was computed (bodies shown later beyond it come out grey),
-at 0.05 mm or as fine as 3 M pixels allow. Smooth by construction: the
-potential is read exactly from the P1 solution, |E| comes from gradient
-recovery, and second differences span 1.35 mm, never one element
-(field_views.py has the method and its tests). Nothing is added to the
-document: the image is a texture on the overlay's faces.
-
-SPEED (2026-10-22)
------
-A refill used to take ~3 s at T7 (15 bodies): 2.0 s building OCC faces from
-~10 000 outline points, 0.5 s in Mesh.crossSections, 0.2 s adding document
-objects, plus a 0.35 s debounce. Now:
-  * each mesh is read once into numpy (FreeCAD writes it as binary PLY in
-    ~0.05 s, where Mesh.Topology took 5 s for the 0.9 M-triangle dura) and cut
-    in numpy, chaining the outline by the mesh's own edges: ~0.2 s for 17
-    meshes, and exact -- no joining tolerance, so near-duplicate vertices
-    (thousands < 1 um apart in the conform.py output) can no longer fake an
-    open outline, which a 1e-3 mm tolerance did;
-  * outlines and areas (shoelace, holes by nesting) update while dragging;
-  * faces are built only when the slider rests, from outlines thinned to
-    THIN_MM (Douglas-Peucker), 7x faster at no visible cost;
-  * everything is drawn straight into the 3D view (Coin), not added to the
-    document: no tree churn, no recompute, nothing to save by mistake.
-
-Visibility decides what is cut: hide a tissue (tissue_visibility.FCMacro) and
-it drops out. Nothing here touches the STLs or the FEM.
-
-Frame: fem/out/geometry/rado_up4/centreline.json (config.FIBRE_CENTRELINE),
-the extended T6-T12 cord; it contains RADO's own, so RADO-only documents work.
+RENDERING ARCHITECTURE
+----------------------
+* Unfilled cuts: conformal tissue shells share exact coincident boundaries
+  (e.g., CSF inner wall / white matter outer wall, white matter inner wall /
+  gray matter outer wall). While cutting, each clipped body receives a small
+  anatomical-nesting-tiered Coin SoPolygonOffset and temporary two-sided
+  SoShapeHints lighting directly on its Coin scene subgraph (never mutating
+  document properties, cleanly restored on unclip/close), eliminating
+  interior Z-fighting and dark unlit backfaces.
+* Filled cuts: cut caps render with Phong lighting, exact outward cut-plane
+  normals, single-winding triangles, body-matched translucency, subtle CAD
+  contours, and polygon-offset depth placement flush at the cut plane. Field
+  cuts keep unlit BASE_COLOR texture mapping so quantitative colormaps stay
+  strictly faithful.
 
 INSTALL: symlink into FreeCAD's macro directory (src/freecad/README.md
 "The macros"), then Macro -> Macros... -> Execute.
 """
 import builtins
+import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -168,18 +150,53 @@ import anatomy  # noqa: E402  (the session's anatomy set: its cord frame)
 CENTRELINE = anatomy.GS.path(anatomy.GEOMETRY, "centreline")
 OBJECT_NAME = "SCS_CrossSectionViewerDock"
 LEGACY_CAPS = "XsecCaps"     # the document group older versions filled
-CAP_LIFT_MM = 0.01           # faces and outlines sit this far on the kept side
+CAP_LIFT_MM = 0.0            # caps sit flush on the cut plane (depth-separated via SoPolygonOffset)
+CAP_LINE_LIFT_MM = 0.03      # outlines sit slightly toward the camera so they stay crisp over caps
+OPEN_LINE_LIFT_MM = 0.04     # open-edge error highlights sit above regular outlines
 STEP_MM = 0.1
 ZOOM_MM = 40.0               # field of view when the camera is first aligned
 FILL_DELAY_MS = 250          # faces fill this long after the slider stops
 THIN_MM = 0.005              # outline thinning before building faces
 SEAM_MM = 1e-3               # loose outline ends this close are one point (join_seams)
 SAG_RANGE_MM = 40.0          # the sagittal slider spans this far either side of the midline
-COR_RANGE_MM = 40.0          # the coronal slider spans this far either side of the centreline
+COR_RANGE_MM = 40.0          # the coronal slider spans this far either side of the centerline
 LEGACY_PIPE = "SCS_FieldSection"    # older versions drew the field cut into this FEM pipeline
-FIELD_OUTLINE = (0.12, 0.12, 0.12)  # outlines over the field
-LEAD_PREFIXES = ("SCS_Preview_Lead", "SCS_MeshPreview_contact", "SCS_MeshPreview_insulator")   # not the mesh preview's tissues
+FIELD_OUTLINE = (0.14, 0.14, 0.14)  # crisp dark contours over quantitative field maps
+OPEN_OUTLINE = (0.92, 0.12, 0.12)   # vivid red highlight for open/non-manifold edges
+LEAD_PREFIXES = ("SCS_Preview_Lead", "SCS_MeshPreview_contact", "SCS_MeshPreview_insulator")
 DEFAULT_EXTENT_MM = (-40.0, 40.0, -60.0, 60.0)   # the field image with no visible body to size it
+
+# Macro source fingerprint so re-clicking the toolbar button raises the open dock
+# without discarding the user's live cut position, while still reloading after edits.
+try:
+    with open(os.path.join(REPO, "src", "freecad", "SCS_CrossSectionViewer.FCMacro"), "rb") as _sf:
+        SOURCE = hashlib.sha256(_sf.read()).hexdigest()
+except OSError:
+    SOURCE = ""
+
+# Inside-out anatomical nesting tiers (resolved via src/ansys/tissue_map.yaml) for
+# Coin SoPolygonOffset depth separation across coincident conformal tissue interfaces.
+TISSUE_TIER = {
+    "electrode_contact": 0,
+    "lead_insulation": 0,
+    "grey_matter": 0,
+    "dorsal_root_ganglion": 0,
+    "nerve_root": 0,
+    "blood_vessel": 0,
+    "sympathetic_chain": 0,
+    "white_matter": 1,
+    "csf": 2,
+    "meninges_dura": 3,
+    "epidural_space": 4,
+    "vertebra": 5,
+    "intervertebral_disc": 5,
+    "soft_tissue": 5,
+}
+TIER_OFFSET_FACTOR = 0.45
+TIER_OFFSET_UNITS = 3.0
+
+_LABEL_SUFFIX_RE = re.compile(r"(?:__extended_up\d+|__conformal(?:_\d+)?|__up\d+)+$")
+_TIER_RESOLVER = None
 
 
 class Centreline:
@@ -220,6 +237,157 @@ def colour_of(obj):
             return tuple(vo.ShapeColor[:3])
         except Exception:
             return (0.6, 0.6, 0.6)
+
+
+def transparency_of(obj):
+    """Read a body's transparency as a float in [0.0, 0.95] from ViewObject."""
+    vo = obj.ViewObject
+    tr = 0.0
+    try:
+        sa = vo.ShapeAppearance
+        if sa:
+            tr = float(sa[0].Transparency)
+    except Exception:
+        pass
+    try:
+        vtr = float(getattr(vo, "Transparency", 0)) / 100.0
+        tr = max(tr, vtr)
+    except Exception:
+        pass
+    return min(max(tr, 0.0), 0.95)
+
+
+def display_name(obj):
+    """Readable body label for the section table (strips raw conformal suffixes)."""
+    label = (obj.Label or obj.Name or "").strip()
+    cleaned = _LABEL_SUFFIX_RE.sub("", label).strip()
+    return cleaned or label
+
+
+def _get_tier_resolver():
+    """Cached tissue_map.yaml resolver for conformal nesting-tier assignment."""
+    global _TIER_RESOLVER
+    if _TIER_RESOLVER is None:
+        try:
+            ansys_dir = os.path.join(REPO, "src", "ansys")
+            if ansys_dir not in sys.path:
+                sys.path.insert(0, ansys_dir)
+            from apply_colors import build_index, lookup
+            from check_tissue_map import parse_tissue_map, matches
+            tissues = parse_tissue_map(os.path.join(ansys_dir, "tissue_map.yaml"))
+            index = build_index(os.path.join(REPO, "STL_files"), tissues)[0]
+            _TIER_RESOLVER = (tissues, index, lookup, matches)
+        except Exception:
+            _TIER_RESOLVER = False
+    return _TIER_RESOLVER
+
+
+def _resolve_tissue_name(obj):
+    """Classify a document object's tissue class using tissue_map.yaml metadata."""
+    resolver = _get_tier_resolver()
+    if not resolver:
+        return None
+    tissues, index, lookup, matches_fn = resolver
+
+    def match_stem(stem):
+        for t in tissues:
+            for pat in t["patterns"]:
+                if matches_fn(stem, pat):
+                    return t["name"]
+        return None
+
+    label2 = getattr(obj, "Label2", "") or ""
+    first = label2.split(",", 1)[0].strip()
+    if first.lower().endswith(".stl"):
+        hit = match_stem(first[:-4])
+        if hit is not None:
+            return hit
+    try:
+        t = lookup(obj.Name, index, tissues)[1]
+        if t is not None:
+            return t["name"]
+    except Exception:
+        pass
+    return match_stem(obj.Name)
+
+
+def _body_volume(obj):
+    try:
+        if obj.isDerivedFrom("Mesh::Feature"):
+            v = abs(obj.Mesh.Volume)
+            if v > 0.0:
+                return v
+        elif obj.isDerivedFrom("Part::Feature") and not obj.Shape.isNull():
+            v = abs(obj.Shape.Volume)
+            if v > 0.0:
+                return v
+    except Exception:
+        pass
+    try:
+        bb = obj.Mesh.BoundBox if obj.isDerivedFrom("Mesh::Feature") else obj.Shape.BoundBox
+        return max(bb.XLength * bb.YLength * bb.ZLength, 0.0)
+    except Exception:
+        return 0.0
+
+
+def compute_nesting_tiers(objs):
+    """Assign compact inside-out nesting tiers (0..5) for polygon-offset depth
+    separation of coincident conformal interfaces. Uses tissue_map.yaml metadata
+    first, with pure geometric bounding-box enclosure fallback for custom bodies."""
+    tiers = {}
+    unclassified = []
+    for o in objs:
+        tname = _resolve_tissue_name(o)
+        if tname is not None and tname in TISSUE_TIER:
+            tiers[o.Name] = TISSUE_TIER[tname]
+        else:
+            unclassified.append(o)
+    if unclassified:
+        boxes = []
+        for o in unclassified:
+            try:
+                bb = o.Mesh.BoundBox if o.isDerivedFrom("Mesh::Feature") else o.Shape.BoundBox
+                if bb.isValid():
+                    boxes.append((o, bb, _body_volume(o)))
+                else:
+                    tiers[o.Name] = 0
+            except Exception:
+                tiers[o.Name] = 0
+        boxes.sort(key=lambda item: item[2])
+        for i, (o, bb, vol) in enumerate(boxes):
+            tier = 0
+            for j in range(i):
+                oj, bbj, volj = boxes[j]
+                if vol <= volj * 1.15:
+                    continue
+                if bb.isInside(bbj.Center):
+                    ix = max(0.0, min(bb.XMax, bbj.XMax) - max(bb.XMin, bbj.XMin))
+                    iy = max(0.0, min(bb.YMax, bbj.YMax) - max(bb.YMin, bbj.YMin))
+                    iz = max(0.0, min(bb.ZMax, bbj.ZMax) - max(bb.ZMin, bbj.ZMin))
+                    vj = max(bbj.XLength * bbj.YLength * bbj.ZLength, 1e-9)
+                    if (ix * iy * iz) / vj >= 0.70:
+                        tier = max(tier, tiers[oj.Name] + 1)
+            tiers[o.Name] = min(tier, 5)
+    return tiers
+
+
+def _orient_triangles(pts, tris, normal_out):
+    """Emit single-winding CCW triangle indices oriented toward `normal_out`."""
+    if normal_out is None:
+        idx = []
+        for a, b, c in tris:
+            idx += [int(a), int(b), int(c), -1, int(a), int(c), int(b), -1]
+        return idx
+    P = np.asarray(pts, dtype=np.float64)
+    n = np.asarray(normal_out, dtype=np.float64)
+    idx = []
+    for a, b, c in tris:
+        cross = np.cross(P[b] - P[a], P[c] - P[a])
+        if np.dot(cross, n) >= 0.0:
+            idx += [int(a), int(b), int(c), -1]
+        else:
+            idx += [int(a), int(c), int(b), -1]
+    return idx
 
 
 def crosses(bb, c, n):
@@ -504,26 +672,31 @@ class Overlay:
         view.getSceneGraph().addChild(self.root)
 
     @staticmethod
-    def _lines(polys, rgb, width):
+    def _lines(polys, rgb, width, transparency=0.0):
         sep = coin.SoSeparator()
         lm = coin.SoLightModel(); lm.model = coin.SoLightModel.BASE_COLOR
-        col = coin.SoBaseColor(); col.rgb = rgb
+        mat = coin.SoMaterial()
+        mat.diffuseColor = rgb
+        if transparency > 0.01:
+            mat.transparency = min(transparency * 0.55, 0.50)
         ds = coin.SoDrawStyle(); ds.lineWidth = width
         co = coin.SoCoordinate3()
         pts = np.vstack(polys)
         co.point.setValues(0, len(pts), pts.tolist())
         ls = coin.SoLineSet()
         ls.numVertices.setValues(0, len(polys), [len(p) for p in polys])
-        for x in (lm, col, ds, co, ls):
+        for x in (lm, mat, ds, co, ls):
             sep.addChild(x)
         return sep
 
     def set_lines(self, items):
-        """items: [(polylines, rgb, width)]"""
+        """items: [(polylines, rgb, width)] or [(polylines, rgb, width, transparency)]"""
         self.lines.removeAllChildren()
-        for polys, rgb, width in items:
+        for item in items:
+            polys, rgb, width = item[:3]
+            tr = item[3] if len(item) > 3 else 0.0
             if polys:
-                self.lines.addChild(self._lines(polys, rgb, width))
+                self.lines.addChild(self._lines(polys, rgb, width, tr))
 
     def clear_faces(self):
         self.faces.removeAllChildren()
@@ -545,37 +718,66 @@ class Overlay:
         h, w = img.shape[:2]
         self.tex.image.setValue(coin.SbVec2s(w, h), 4, np.ascontiguousarray(img, np.uint8).tobytes())
 
-    def add_field_face(self, pts, tris, texcoords):
+    def add_field_face(self, pts, tris, texcoords, normal_out=None):
         sep = coin.SoSeparator()
-        hints = coin.SoShapeHints(); hints.vertexOrdering = coin.SoShapeHints.UNKNOWN_ORDERING
+        po = coin.SoPolygonOffset()
+        po.styles = coin.SoPolygonOffset.FILLED
+        po.factor = -0.25
+        po.units = -1.0
+        hints = coin.SoShapeHints()
+        hints.vertexOrdering = (coin.SoShapeHints.COUNTERCLOCKWISE
+                                if normal_out is not None else coin.SoShapeHints.UNKNOWN_ORDERING)
+        hints.shapeType = coin.SoShapeHints.UNKNOWN_SHAPE_TYPE
         co = coin.SoCoordinate3()
         co.point.setValues(0, len(pts), pts)
         tc = coin.SoTextureCoordinate2()
         tc.point.setValues(0, len(texcoords), [tuple(map(float, t)) for t in texcoords])
         tb = coin.SoTextureCoordinateBinding(); tb.value = coin.SoTextureCoordinateBinding.PER_VERTEX_INDEXED
         fs = coin.SoIndexedFaceSet()
-        idx = []
-        for a, b, c in tris:
-            idx += [a, b, c, -1, a, c, b, -1]
+        idx = _orient_triangles(pts, tris, normal_out)
         fs.coordIndex.setValues(0, len(idx), idx)
         fs.textureCoordIndex.setValues(0, len(idx), idx)
-        for x in (hints, co, tc, tb, fs):
+        for x in (po, hints, co, tc, tb, fs):
             sep.addChild(x)
         self.field.addChild(sep)
 
-    def add_face(self, pts, tris, rgb):
+    def add_face(self, pts, tris, rgb, normal_out=None, transparency=0.0,
+                 depth_bias=-0.25, depth_units=-1.0):
+        """Render a CAD-grade Phong-lit section cap matching body color and translucency."""
         sep = coin.SoSeparator()
-        lm = coin.SoLightModel(); lm.model = coin.SoLightModel.BASE_COLOR
-        col = coin.SoBaseColor(); col.rgb = rgb
-        hints = coin.SoShapeHints(); hints.vertexOrdering = coin.SoShapeHints.UNKNOWN_ORDERING
+        po = coin.SoPolygonOffset()
+        po.styles = coin.SoPolygonOffset.FILLED
+        po.factor = depth_bias
+        po.units = depth_units
+        lm = coin.SoLightModel(); lm.model = coin.SoLightModel.PHONG
+        mat = coin.SoMaterial()
+        r, g, b = rgb
+        # Subtle hemisphere-style fill keeps oblique caps readable while retaining 3D shading.
+        mat.diffuseColor = (0.86 * r, 0.86 * g, 0.86 * b)
+        mat.ambientColor = (0.45 * r, 0.45 * g, 0.45 * b)
+        mat.emissiveColor = (0.16 * r, 0.16 * g, 0.16 * b)
+        mat.specularColor = (0.08, 0.08, 0.08)
+        mat.shininess = 0.12
+        if transparency > 0.01:
+            mat.transparency = min(transparency * 0.78, 0.65)
+        hints = coin.SoShapeHints()
+        hints.vertexOrdering = (coin.SoShapeHints.COUNTERCLOCKWISE
+                                if normal_out is not None else coin.SoShapeHints.UNKNOWN_ORDERING)
+        hints.shapeType = coin.SoShapeHints.UNKNOWN_SHAPE_TYPE
+        nodes = [po, lm, mat, hints]
+        if normal_out is not None:
+            norm = coin.SoNormal()
+            norm.vector.set1Value(0, coin.SbVec3f(
+                float(normal_out[0]), float(normal_out[1]), float(normal_out[2])))
+            nb = coin.SoNormalBinding(); nb.value = coin.SoNormalBinding.OVERALL
+            nodes += [norm, nb]
         co = coin.SoCoordinate3()
         co.point.setValues(0, len(pts), pts)
         fs = coin.SoIndexedFaceSet()
-        idx = []
-        for a, b, c in tris:                  # both windings: a face's triangles
-            idx += [a, b, c, -1, a, c, b, -1]  # wind with its outer loop, either way
+        idx = _orient_triangles(pts, tris, normal_out)
         fs.coordIndex.setValues(0, len(idx), idx)
-        for x in (lm, col, hints, co, fs):
+        nodes += [co, fs]
+        for x in nodes:
             sep.addChild(x)
         self.faces.addChild(sep)
 
@@ -590,21 +792,24 @@ class XsecPanel(QtWidgets.QWidget):
     def __init__(self, doc):
         super().__init__()
         self.doc, self.doc_name = doc, doc.Name
+        self.source = SOURCE
         self.view = FreeCADGui.getDocument(doc.Name).ActiveView
         self.cl = Centreline(CENTRELINE)
-        self.x0 = float(self.cl.P[0][0])     # the centreline lies in the plane x = x0
+        self.x0 = float(self.cl.P[0][0])     # the centerline lies in the plane x = x0
         self.orient, self.xoff = 0, 0.0      # 0 axial, 1 sagittal, 2 coronal; sagittal offset (mm, + patient left)
-        self.voff = 0.0                      # coronal offset from the centreline (mm, + posterior)
+        self.voff = 0.0                      # coronal offset from the centerline (mm, + posterior)
         self.field_shown = None              # what the field faces show now
         self.section = None                  # this plane's field image (SS.Section), if there is one
-        self.field_img = None                # its colours (RGBA) for the current quantity and limit
-        self.face_mode = None                # the image the faces were built for (None: tissue colours)
+        self.field_img = None                # its colors (RGBA) for the current quantity and limit
+        self.face_mode = None                # the image the faces were built for (None: tissue colors)
         self._section_cache = {}
         self.section_runner = None
         self.clips, self.rows, self.clipped = [], [], {}
+        self._clipped_offsets = {}           # obj.Name -> (root, SoPolygonOffset)
+        self._saved_hints = {}               # obj.Name -> [(SoShapeHints, orig_vo, orig_st), ...]
         self.cache = MeshCache(self.cl)
         self.overlay = None
-        self.sections = None          # (s, side, [(obj, loops, opens, area)]) of the last cut
+        self.sections = None          # (s, side, [(obj, area, nc, no, loops, rgb, tr)]) of the last cut
         self.busy = self.pending = False
         self.face_job = None
         self.last_sig = None
@@ -612,14 +817,19 @@ class XsecPanel(QtWidgets.QWidget):
         self.remove_legacy_caps()
         self.hide_legacy_pipe()
         lay = QtWidgets.QVBoxLayout(self)
+        scs_ui.dock_margins(lay)
 
         row = QtWidgets.QHBoxLayout()
+        row.setSpacing(6)
         self.cut = scs_ui.StateToggle(
             "Cut along cord", "Cutting",
             "Clip the view with a plane perpendicular to the cord at Position, "
             "and aim the camera at the cut. Press again to remove the cut.")
         self.cut.toggled.connect(self.on_cut)
         self.align = QtWidgets.QPushButton("Align view")
+        self.align.setMinimumHeight(28)
+        self.align.setCursor(QtCore.Qt.PointingHandCursor)
+        self.align.setStyleSheet(scs_ui.subtle_button_style(self.align, padding="4px 10px"))
         self.align.setToolTip("Orthographic camera square on the cut: anterior up, "
                               "and for View from Below, patient left on screen right")
         self.align.clicked.connect(self.look)
@@ -628,18 +838,21 @@ class XsecPanel(QtWidgets.QWidget):
 
         form = QtWidgets.QFormLayout()
         form.setLabelAlignment(QtCore.Qt.AlignRight)
+        form.setHorizontalSpacing(8)
+        form.setVerticalSpacing(5)
         self.orient_seg = scs_ui.Segmented(["Axial", "Sagittal", "Coronal"], [
             "Perpendicular to the cord at Position",
             "The plane x = const, Position mm from the midline (+ patient left); "
-            "the cord's centreline lies in x = x0, so this is sagittal at every level",
+            "the cord's centerline lies in x = x0, so this is sagittal at every level",
             "The anteroposterior cut: perpendicular to the cord's posterior direction at the "
-            "Level, Position mm behind the centreline (- in front)"])
+            "Level, Position mm behind the centerline (- in front)"])
         self.orient_seg.changed.connect(self.on_orient)
         form.addRow("Plane", self.orient_seg)
         self.level = QtWidgets.QComboBox()
         self.level.addItem("", None)                # live readout when between labels
         for n, s in sorted(self.levels.items(), key=lambda kv: -kv[1]):
             self.level.addItem(n, s)
+        self.level.setToolTip("Jump to a vertebral level along the cord")
         self.level.activated.connect(self.on_level)
         form.addRow("Level", self.level)
 
@@ -651,7 +864,8 @@ class XsecPanel(QtWidgets.QWidget):
         self.spin.setRange(self.cl.S[0], smax); self.spin.setDecimals(1)
         self.spin.setSingleStep(STEP_MM); self.spin.setSuffix(" mm")
         self.spin.setToolTip("Distance along the cord from its caudal end")
-        prow = QtWidgets.QHBoxLayout(); prow.addWidget(self.slider, 1); prow.addWidget(self.spin)
+        prow = QtWidgets.QHBoxLayout(); prow.setSpacing(6)
+        prow.addWidget(self.slider, 1); prow.addWidget(self.spin)
         form.addRow("Position", prow)
 
         self.side = scs_ui.Segmented(["Below", "Above"], [
@@ -668,30 +882,33 @@ class XsecPanel(QtWidgets.QWidget):
         self.thick.setSingleStep(0.5); self.thick.setSuffix(" mm"); self.thick.setVisible(False)
         self.showmode.changed.connect(self.on_show)
         self.thick.valueChanged.connect(lambda _v: self.moved())
-        srow = QtWidgets.QHBoxLayout(); srow.addWidget(self.showmode, 1); srow.addWidget(self.thick)
+        srow = QtWidgets.QHBoxLayout(); srow.setSpacing(6)
+        srow.addWidget(self.showmode, 1); srow.addWidget(self.thick)
         form.addRow("Show", srow)
         lay.addLayout(form)
+        lay.addWidget(scs_ui.divider())
 
         self.fill_toggle = scs_ui.StateToggle(
             "Fill cut faces", "Faces filled",
             "Outline every visible body the cut crosses, list it below with its section "
-            "area, and fill it in its own colour once the slider rests. Outlines that do "
-            "not close are drawn in red and listed first.")
+            "area, and cap it with shaded faces matching each body's color and transparency. "
+            "Outlines that do not close are drawn in red and listed first.")
         self.fill_toggle.toggled.connect(self.on_fill)
         lay.addWidget(self.fill_toggle)
 
         frow = QtWidgets.QHBoxLayout()
+        frow.setSpacing(6)
         self.field_toggle = scs_ui.StateToggle(
             "Field on cut", "Field shown",
-            "Paint the solved field on the cut faces instead of the tissue colours, for the "
+            "Paint the solved field on the cut faces instead of the tissue colors, for the "
             "Potential Visualizer's montage (its currents and waveform phase). The lead keeps "
-            "its colours; every body is outlined on top.")
+            "its colors; every body is outlined on top.")
         self.field_toggle.toggled.connect(self.on_field)
         self.compute = scs_ui.StateToggle(
             "Compute field here", "Computing (press to cancel)",
             "Make the field image for this plane and montage where the solution is: on the "
             "cluster, a short job (2 CPUs, a few minutes) that the Job Manager lists. A new "
-            "amplitude or waveform phase then recolours it at once.")
+            "amplitude or waveform phase then recolors it at once.")
         self.compute.toggled.connect(self.on_compute)
         self.compute.setVisible(False)
         frow.addWidget(self.field_toggle, 1)
@@ -700,7 +917,9 @@ class XsecPanel(QtWidgets.QWidget):
 
         self.field_box = QtWidgets.QWidget()
         fform = QtWidgets.QFormLayout(self.field_box)
-        fform.setContentsMargins(0, 0, 0, 0)
+        fform.setContentsMargins(0, 2, 0, 0)
+        fform.setHorizontalSpacing(8)
+        fform.setVerticalSpacing(5)
         fform.setLabelAlignment(QtCore.Qt.AlignRight)
         self.quantity = QtWidgets.QComboBox()
         for key, text, unit, _f, _s in SS.QUANTITIES:
@@ -708,13 +927,14 @@ class XsecPanel(QtWidgets.QWidget):
         self.quantity.setToolTip(
             "Second differences span %.2f mm, the internode of a 12.8 um fiber: the activating "
             "function a fiber along that axis sees. x is the patient's left, y posterior, "
-            "z rostral; along the cord follows its centreline." % SS.DELTA_MM)
+            "z rostral; along the cord follows its centerline." % SS.DELTA_MM)
         self.quantity.currentIndexChanged.connect(lambda _i: self.recolour())
         fform.addRow("Quantity", self.quantity)
         lrow = QtWidgets.QHBoxLayout()
+        lrow.setSpacing(6)
         self.auto_limit = QtWidgets.QCheckBox("Auto")
         self.auto_limit.setChecked(True)
-        self.auto_limit.setToolTip("Take the limit from the cord's pixels (white and grey matter): "
+        self.auto_limit.setToolTip("Take the limit from the cord's pixels (white and gray matter): "
                                    "the 99th percentile of |value|")
         self.limit = QtWidgets.QDoubleSpinBox()
         self.limit.setDecimals(3); self.limit.setRange(1e-6, 1e9); self.limit.setEnabled(False)
@@ -729,7 +949,12 @@ class XsecPanel(QtWidgets.QWidget):
         self.field_box.setVisible(False)
         lay.addWidget(self.field_box)
         self.field_status = scs_ui.hint()
+        self.field_status.setVisible(False)
         lay.addWidget(self.field_status)
+
+        self.table_divider = scs_ui.divider()
+        self.table_divider.setVisible(False)
+        lay.addWidget(self.table_divider)
 
         self.table = QtWidgets.QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(["Body", "mm²", "Closed", "Open"])
@@ -743,7 +968,8 @@ class XsecPanel(QtWidgets.QWidget):
         hh.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
         for j in (1, 2, 3):
             hh.setSectionResizeMode(j, QtWidgets.QHeaderView.ResizeToContents)
-        self.table.verticalHeader().setVisible(False)
+        scs_ui.style_table(self.table, row_height=22)
+        self.table.setIconSize(QtCore.QSize(12, 12))
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self.table.cellClicked.connect(self.select_row)
@@ -764,10 +990,15 @@ class XsecPanel(QtWidgets.QWidget):
         self.sync.timeout.connect(self.tick)
         self.sync.start()
 
+    def _set_field_status(self, text, tooltip=""):
+        self.field_status.setText(text)
+        self.field_status.setToolTip(tooltip)
+        self.field_status.setVisible(bool(text))
+
     def tick(self):
         """Once a second: close if the document was; clip bodies added since;
-        refill if bodies were shown, hidden or recoloured (e.g. the Tract
-        visualizer switching sides), which the faces would otherwise miss."""
+        refill if bodies were shown, hidden, recolored, or had transparency
+        changed, which the faces would otherwise miss."""
         if not scs_ui.doc_alive(self.doc_name):
             self.shutdown()
             scs_ui.close_dock(self)
@@ -780,7 +1011,8 @@ class XsecPanel(QtWidgets.QWidget):
             self.refresh_field()        # a new montage or phase, or an image that just came back
 
     def visible_signature(self):
-        return tuple((o.Name, colour_of(o)) for o in self.doc.Objects
+        return tuple((o.Name, colour_of(o), round(transparency_of(o), 2))
+                     for o in self.doc.Objects
                      if (o.isDerivedFrom("Mesh::Feature") or o.isDerivedFrom("Part::Feature"))
                      and o.ViewObject is not None and o.ViewObject.Visibility)
 
@@ -883,6 +1115,7 @@ class XsecPanel(QtWidgets.QWidget):
             self.spin.setValue(self.s)
             self.slider.setValue(int(round(self.s/STEP_MM)))
             self.spin.setToolTip("Distance along the cord from its caudal end")
+            self.level.setToolTip("Jump to a vertebral level along the cord")
         else:
             r = COR_RANGE_MM if i == 2 else SAG_RANGE_MM
             off = self.voff if i == 2 else self.xoff
@@ -892,10 +1125,12 @@ class XsecPanel(QtWidgets.QWidget):
             self.spin.setValue(off)
             self.slider.setValue(int(round(off/STEP_MM)))
             if i == 2:
-                self.spin.setToolTip("Distance behind the cord's centreline at the Level (- in front)")
+                self.spin.setToolTip("Distance behind the cord's centerline at the Level (- in front)")
+                self.level.setToolTip("Vertebral level where the coronal plane meets the cord centerline")
             else:
                 self.spin.setToolTip("Distance from the midline, the plane x = %.2f mm that holds the cord's "
-                                     "centreline; + is the patient's left" % self.x0)
+                                     "centerline; + is the patient's left" % self.x0)
+                self.level.setToolTip("Vertebral level the camera centers on for the sagittal view")
         for w in (self.slider, self.spin):
             w.blockSignals(False)
         self.moved(realign=True)
@@ -967,15 +1202,57 @@ class XsecPanel(QtWidgets.QWidget):
             self.clips.append(node)
         self.clip_new()
 
+    @staticmethod
+    def _enable_two_sided_coin(root):
+        """Temporarily switch SoShapeHints nodes inside `root` to two-sided lighting
+        directly in Coin (zero document property mutation). Deduplicates by C++ pointer
+        because FreeCAD shares one SoShapeHints instance across display-mode groups,
+        and holds ref() so unclip() restores and unref()s safely even if deleted."""
+        saved = []
+        seen = set()
+
+        def walk(node):
+            if isinstance(node, coin.SoShapeHints):
+                ptr = int(node.this)
+                if ptr not in seen:
+                    seen.add(ptr)
+                    node.ref()
+                    saved.append((node, node.vertexOrdering.getValue(), node.shapeType.getValue()))
+                    node.vertexOrdering = coin.SoShapeHints.COUNTERCLOCKWISE
+                    node.shapeType = coin.SoShapeHints.UNKNOWN_SHAPE_TYPE
+            if hasattr(node, "getNumChildren"):
+                for i in range(node.getNumChildren()):
+                    walk(node.getChild(i))
+
+        walk(root)
+        return saved
+
     def clip_new(self):
-        """Put the clip planes at the top of each body's own scene node. Coin
-        lets one node have many parents, and a clip inside a separator stays
-        inside it, so only these bodies are cut. Called again on a timer for
-        bodies added while cutting (e.g. the tracts being shown)."""
-        for o in self.clippable():
-            if o.Name in self.clipped:
-                continue
+        """Put clip planes, conformal depth-separation offsets, and two-sided
+        interior lighting on each clippable body's Coin root node (never touching
+        document properties). Called again on a timer for newly added bodies."""
+        targets = [o for o in self.clippable() if o.Name not in self.clipped]
+        if not targets:
+            return
+        geom_targets = [o for o in targets
+                        if o.isDerivedFrom("Mesh::Feature") or o.isDerivedFrom("Part::Feature")]
+        tiers = compute_nesting_tiers(geom_targets) if geom_targets else {}
+        for o in targets:
             root = o.ViewObject.RootNode
+            if o.Name in tiers:
+                tier = tiers[o.Name]
+                if tier > 0:
+                    po = coin.SoPolygonOffset()
+                    po.styles = coin.SoPolygonOffset.FILLED
+                    po.factor = TIER_OFFSET_FACTOR * tier
+                    po.units = TIER_OFFSET_UNITS * tier
+                    po.setOverride(True)
+                    po.ref()
+                    root.insertChild(po, 0)
+                    self._clipped_offsets[o.Name] = (root, po)
+                saved = self._enable_two_sided_coin(root)
+                if saved:
+                    self._saved_hints[o.Name] = saved
             for node in reversed(self.clips):
                 root.insertChild(node, 0)
             self.clipped[o.Name] = root
@@ -988,7 +1265,29 @@ class XsecPanel(QtWidgets.QWidget):
                         root.removeChild(node)
                 except Exception:
                     pass
+        for root, po in self._clipped_offsets.values():
+            try:
+                if root.findChild(po) >= 0:
+                    root.removeChild(po)
+            except Exception:
+                pass
+            try:
+                po.unref()
+            except Exception:
+                pass
+        for saved in self._saved_hints.values():
+            for node, vo, st in saved:
+                try:
+                    node.vertexOrdering = vo
+                    node.shapeType = st
+                except Exception:
+                    pass
+                try:
+                    node.unref()
+                except Exception:
+                    pass
         self.clipped, self.clips = {}, []
+        self._clipped_offsets, self._saved_hints = {}, {}
 
     def look(self):
         c, n, u, v = self.plane()
@@ -1030,6 +1329,7 @@ class XsecPanel(QtWidgets.QWidget):
                 self.overlay = None
             self.sections = None
             self.table.setVisible(False)
+            self.table_divider.setVisible(False)
             self.status.setText("")
 
     def request_outlines(self):
@@ -1056,9 +1356,12 @@ class XsecPanel(QtWidgets.QWidget):
         try:
             c, n, u, v = self.plane()
             C, N, U, W = (np.array(x) for x in (c, n, u, v))
-            lift = N*CAP_LIFT_MM
+            normal_out = -N
+            line_lift = normal_out * CAP_LINE_LIFT_MM
+            open_lift = normal_out * OPEN_LINE_LIFT_MM
             rows, lines = [], []
             self.last_sig = self.visible_signature()
+            field_on = self.field_toggle.isChecked()
             for o in self.doc.Objects:
                 vo = o.ViewObject
                 if vo is None or not vo.Visibility:
@@ -1085,12 +1388,17 @@ class XsecPanel(QtWidgets.QWidget):
                 if not loops and not opens:
                     continue
                 rgb = colour_of(o)
+                tr = transparency_of(o)
                 if loops:
-                    edge = FIELD_OUTLINE if self.field_toggle.isChecked() else tuple(0.55*x for x in rgb)
-                    lines.append(([L + lift for L in loops], edge, 1.5))
+                    if field_on:
+                        lines.append(([L + line_lift for L in loops], FIELD_OUTLINE, 1.2, 0.0))
+                    else:
+                        edge = tuple(0.62 * x for x in rgb)
+                        lines.append(([L + line_lift for L in loops], edge, 1.0, tr))
                 if opens:
-                    lines.append(([L + 2*lift for L in opens], (1.0, 0.0, 0.0), 4))
-                rows.append((o, area_2d(loops, C, U, W) if loops else 0.0, len(loops), len(opens), loops, rgb))
+                    lines.append(([L + open_lift for L in opens], OPEN_OUTLINE, 3.5, 0.0))
+                rows.append((o, area_2d(loops, C, U, W) if loops else 0.0,
+                             len(loops), len(opens), loops, rgb, tr))
             self.sections = (self.s, self.side.index(), rows)
             if self.overlay is None:
                 self.overlay = Overlay(self.view)
@@ -1106,7 +1414,7 @@ class XsecPanel(QtWidgets.QWidget):
         """Faces once the slider rests: one body per event-loop turn, so moving
         the slider again cancels the rest at once instead of waiting ~0.5 s.
         With the field shown and this plane's image at hand, the faces carry
-        the image instead of the tissue colours (the lead keeps its own)."""
+        the image instead of the tissue colors (the lead keeps its own)."""
         if not self.outlining():
             return
         if self.busy or self.pending or self.sections is None or self.overlay is None:
@@ -1116,60 +1424,83 @@ class XsecPanel(QtWidgets.QWidget):
         if s != self.s or side != self.side.index():
             return
         c, n, _, _ = self.plane()
+        normal_out = -np.array([n.x, n.y, n.z], dtype=np.float64)
         self.overlay.clear_faces()
         field = self.field_toggle.isChecked() and self.section is not None and self.field_img is not None
         self.face_mode = self.section.path if field else None
         if field:
             self.overlay.set_texture(self.field_img)
-        todo = sorted((r for r in rows if r[4]), key=lambda r: -r[1])   # biggest first
-        self.face_job = (s, side, iter(todo), np.array(n)*CAP_LIFT_MM, self.section if field else None)
+        # Render opaque caps before translucent caps, largest area first within each group.
+        todo = sorted((r for r in rows if r[4]), key=lambda r: (r[6] > 0.01, -r[1]))
+        self.face_job = (s, side, iter(todo), normal_out, self.section if field else None)
         QtCore.QTimer.singleShot(0, self.face_step)
 
     def face_step(self):
         job = self.face_job
         if job is None:
             return
-        s, side, rows, lift, section = job
+        s, side, rows, normal_out, section = job
         if s != self.s or side != self.side.index() or self.pending or self.overlay is None:
             self.face_job = None
             return
         try:
-            o, area, nc, no, loops, rgb = next(rows)
+            o, area, nc, no, loops, rgb, tr = next(rows)
         except StopIteration:
             self.face_job = None
             return
         lead = section is not None and is_lead(o)
         try:
-            # the lead in front of the epidural face it sits in (the camera is on the -n side)
-            ft = face_triangles([L + (0.5*lift if lead else lift) for L in loops])
+            ft = face_triangles(loops)
         except Exception:
             ft = None
         if ft:
             if section is not None and not lead:
-                self.overlay.add_field_face(ft[0], ft[1], section.texcoords(ft[0]))
+                self.overlay.add_field_face(ft[0], ft[1], section.texcoords(ft[0]), normal_out=normal_out)
+            elif lead:
+                # Lead caps sit ahead of the epidural field face via depth bias (zero physical gap).
+                self.overlay.add_face(ft[0], ft[1], rgb, normal_out=normal_out, transparency=0.0,
+                                      depth_bias=-0.6, depth_units=-3.0)
             else:
-                self.overlay.add_face(ft[0], ft[1], rgb)
+                self.overlay.add_face(ft[0], ft[1], rgb, normal_out=normal_out, transparency=tr)
         QtCore.QTimer.singleShot(0, self.face_step)
 
     def fill_table(self, rows, secs):
-        rows.sort(key=lambda r: (-r[3], r[0].Label))
+        rows.sort(key=lambda r: (-r[3], display_name(r[0]).lower()))
         self.rows = rows
         self.table.setUpdatesEnabled(False)
         self.table.setRowCount(len(rows))
         bad = 0
+        total_area = 0.0
         red = QtGui.QBrush(QtGui.QColor(scs_ui.WARN_FG))
-        for k, (o, area, nc, no, _l, _c) in enumerate(rows):
-            for j, text in enumerate((o.Label, "%.2f" % area, str(nc), str(no))):
+        for k, (o, area, nc, no, _l, rgb, tr) in enumerate(rows):
+            name = display_name(o)
+            tip = "%s\nArea: %.2f mm²  |  Closed: %d  |  Open: %d" % (o.Label or o.Name, area, nc, no)
+            if o.Name and o.Name != o.Label:
+                tip += "\nObject: %s" % o.Name
+            for j, text in enumerate((name, "%.2f" % area, str(nc), str(no))):
                 it = QtWidgets.QTableWidgetItem(text)
+                it.setToolTip(tip)
+                if j == 0:
+                    it.setIcon(scs_ui.color_icon(rgb, transparency=tr, size=12))
                 if no:
                     it.setForeground(red)
                 if j:
                     it.setTextAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
                 self.table.setItem(k, j, it)
             bad += bool(no)
+            if not no:
+                total_area += area
         self.table.setUpdatesEnabled(True)
         self.table.setVisible(True)
-        self.status.setText("%d bodies%s" % (len(rows), ", %d open" % bad if bad else ""))
+        self.table_divider.setVisible(True)
+        noun = "body" if len(rows) == 1 else "bodies"
+        summary = "%d %s · %.2f mm²" % (len(rows), noun, total_area)
+        if bad:
+            summary += " · %d open" % bad
+            self.status.setStyleSheet("color: %s; font-weight: 600;" % scs_ui.WARN_FG)
+        else:
+            self.status.setStyleSheet("color: gray;")
+        self.status.setText(summary)
         self.status.setToolTip("Cut and outlined in %.0f ms" % (1000*secs))
 
     def select_row(self, r, _c):
@@ -1194,8 +1525,8 @@ class XsecPanel(QtWidgets.QWidget):
         if self.orient == 2:
             lvl = self.level.currentText() or "%.1f mm" % self.s
             if abs(self.voff) < STEP_MM/2:
-                return "coronal through the centreline at %s" % lvl
-            return "coronal, %.1f mm %s the centreline at %s" % (abs(self.voff), "behind" if self.voff > 0 else
+                return "coronal through the centerline at %s" % lvl
+            return "coronal, %.1f mm %s the centerline at %s" % (abs(self.voff), "behind" if self.voff > 0 else
                                                                  "in front of", lvl)
         if abs(self.xoff) < STEP_MM/2:
             return "sagittal, midline"
@@ -1251,7 +1582,7 @@ class XsecPanel(QtWidgets.QWidget):
         state = self.montage_now()
         if isinstance(state, str):
             self.compute.setVisible(False)
-            self.field_status.setText(state)
+            self._set_field_status(state)
             return self.set_section(None)
         sol, weights, mkey, amp, phase = state
         run_dir, _bg = SS.solution_of(sol)
@@ -1261,11 +1592,11 @@ class XsecPanel(QtWidgets.QWidget):
             self.compute.setVisible(True)
             self.compute.set_state(job is not None)
             if job is not None:
-                self.field_status.setText("Computing the field image: %s (the Job Manager has its log)."
-                                          % (job.get("message") or "submitted"))
+                self._set_field_status("Computing the field image: %s (the Job Manager has its log)."
+                                       % (job.get("message") or "submitted"))
             else:
-                self.field_status.setText("No field image for this plane and montage yet (%s): "
-                                          "Compute field here makes one." % self.where())
+                self._set_field_status("No field image for this plane and montage yet (%s): "
+                                       "Compute field here makes one." % self.where())
             return self.set_section(None)
         self.compute.setVisible(False)
         q = self.quantity_key()
@@ -1284,14 +1615,15 @@ class XsecPanel(QtWidgets.QWidget):
         self.draw_colourbar(q, limit)
         self.field_shown = sig
         names = ", ".join("%d: %+g" % (i, w) for i, w in sorted(weights.items()))
-        self.field_status.setText("%s (%s), %s: montage {%s} at %.3g mA; image %d x %d at %.3g mm"
-                                  % (SS.QUANTITY[q][1].split("  ")[0], self.where(), phase.lower(), names,
-                                     abs(amp), len(sec.u), len(sec.v), sec.step))
-        self.field_status.setToolTip(sec.path)
+        self._set_field_status(
+            "%s (%s), %s: montage {%s} at %.3g mA; image %d x %d at %.3g mm"
+            % (SS.QUANTITY[q][1].split("  ")[0], self.where(), phase.lower(), names,
+               abs(amp), len(sec.u), len(sec.v), sec.step),
+            tooltip=sec.path)
         changed = self.section is None or self.section.path != sec.path or self.face_mode != sec.path
         self.section = sec
         if not changed and self.overlay is not None and self.overlay.tex is not None:
-            self.overlay.set_texture(self.field_img)       # same faces, new colours
+            self.overlay.set_texture(self.field_img)       # same faces, new colors
             return False
         return True
 
@@ -1318,20 +1650,22 @@ class XsecPanel(QtWidgets.QWidget):
         self._bar = np.ascontiguousarray(np.repeat(lut[None, :, :], h, axis=0)).tobytes()   # QImage borrows it
         img = QtGui.QImage(self._bar, 256, h, 256*4, QtGui.QImage.Format_RGBA8888)
         fm = self.colourbar.fontMetrics()
-        pix = QtGui.QPixmap(w + 2*pad + 60, h + fm.height() + 6)
+        pix = QtGui.QPixmap(w + 2*pad + 60, h + fm.height() + 8)
         pix.fill(QtCore.Qt.transparent)
         p = QtGui.QPainter(pix)
-        p.drawImage(QtCore.QRect(pad, 0, w, h), img)
+        p.drawImage(QtCore.QRect(pad, 1, w, h), img)
+        p.setPen(QtGui.QPen(QtGui.QColor(90, 90, 90, 120), 1.0))
+        p.drawRect(QtCore.QRect(pad, 1, w - 1, h - 1))
         p.setPen(self.palette().color(QtGui.QPalette.WindowText))
         for t, text in SS.colourbar_ticks(q, limit):
             x = pad + int(round(t*(w - 1)))
-            p.drawLine(x, h, x, h + 3)
+            p.drawLine(x, h + 1, x, h + 4)
             tw = fm.horizontalAdvance(text) if hasattr(fm, "horizontalAdvance") else fm.width(text)
-            p.drawText(min(max(x - tw//2, 0), pix.width() - tw), h + 3 + fm.ascent(), text)
+            p.drawText(min(max(x - tw//2, 0), pix.width() - tw), h + 4 + fm.ascent(), text)
         p.end()
         self.colourbar.setPixmap(pix)
-        self.colourbar.setToolTip("Green is 0; beyond the limit the colours saturate" if SS.QUANTITY[q][4]
-                                  else "Beyond the limit the colours saturate")
+        self.colourbar.setToolTip("Green is 0; beyond the limit the colors saturate" if SS.QUANTITY[q][4]
+                                  else "Beyond the limit the colors saturate")
 
     def on_field(self, on):
         self.field_box.setVisible(on)
@@ -1346,9 +1680,9 @@ class XsecPanel(QtWidgets.QWidget):
             return
         self.set_section(None)
         self.compute.setVisible(False)
-        self.field_status.setText("")
+        self._set_field_status("")
         if self.fill_toggle.isChecked():
-            self.moved()                              # tissue colours come back
+            self.moved()                              # tissue colors come back
             return
         if self.showmode.index() == 1:                # a thin slice of hollow shells is empty
             self.showmode.set_index(0)
@@ -1359,6 +1693,7 @@ class XsecPanel(QtWidgets.QWidget):
             self.overlay = None
         self.sections = None
         self.table.setVisible(False)
+        self.table_divider.setVisible(False)
         self.status.setText("")
 
     def hide_legacy_pipe(self):
@@ -1375,7 +1710,7 @@ class XsecPanel(QtWidgets.QWidget):
         state = self.montage_now()
         if isinstance(state, str):
             self.compute.set_state(False)
-            self.field_status.setText(state)
+            self._set_field_status(state)
             return
         sol, weights, mkey, _amp, _phase = state
         run_dir, bg = SS.solution_of(sol)
@@ -1384,7 +1719,7 @@ class XsecPanel(QtWidgets.QWidget):
         if not on:
             if job is not None:
                 svc.cancel(job["id"])
-                self.field_status.setText("Cancelling the field image…")
+                self._set_field_status("Canceling the field image…")
             return
         if job is not None:
             return
@@ -1392,11 +1727,11 @@ class XsecPanel(QtWidgets.QWidget):
             profile = svc.profile(self.doc)
         except ValueError as exc:
             self.compute.set_state(False)
-            self.field_status.setText(str(exc))
+            self._set_field_status(str(exc))
             return
         if profile["backend"] == "local" and not os.path.isfile(sol):
             self.compute.set_state(False)
-            self.field_status.setText("This solution is on the cluster: choose its profile in the Job Manager.")
+            self._set_field_status("This solution is on the cluster: choose its profile in the Job Manager.")
             return
         import async_runner
         import scs_remote
@@ -1415,21 +1750,21 @@ class XsecPanel(QtWidgets.QWidget):
             r.stage_message.connect(self.on_section_message)
             r.progress.connect(self.on_section_progress)
             self.section_runner = r
-        self.field_status.setText("Submitting the field image (%s)…" % self.where())
+        self._set_field_status("Submitting the field image (%s)…" % self.where())
         svc.submit(self.doc, "Section", self.section_runner, args, {})
 
     # The runner outlives a closed panel (the job service keeps it), so these
     # may run after the widgets are gone.
     def on_section_progress(self, pct):
         try:
-            self.field_status.setText("Computing the field image: %d%%" % pct)
+            self._set_field_status("Computing the field image: %d%%" % pct)
         except RuntimeError:
             pass
 
     def on_section_message(self, text):
         try:
             if text.startswith("HPC: "):
-                self.field_status.setText(text[len("HPC: "):])
+                self._set_field_status(text[len("HPC: "):])
         except RuntimeError:
             pass
 
@@ -1445,8 +1780,8 @@ class XsecPanel(QtWidgets.QWidget):
         try:
             self.compute.set_state(False)
             first = (message or "").strip().splitlines()
-            self.field_status.setText("The field image failed: %s (the Job Manager has the log)"
-                                      % (first[0] if first else "?"))
+            self._set_field_status("The field image failed: %s (the Job Manager has the log)"
+                                   % (first[0] if first else "?"))
         except RuntimeError:
             pass
 
@@ -1469,11 +1804,13 @@ class XsecPanel(QtWidgets.QWidget):
         self.field_toggle.set_state(False)
         self.field_box.setVisible(False)
         self.compute.setVisible(False)
+        self._set_field_status("")
         self.unclip()
         self.cut.set_state(False)
         self.fill_toggle.set_state(False)
         self.align.setEnabled(False)
         self.table.setVisible(False)
+        self.table_divider.setVisible(False)
         if self.overlay:
             self.overlay.remove()
             self.overlay = None
@@ -1490,6 +1827,7 @@ class CloseFilter(QtCore.QObject):
     def eventFilter(self, obj, event):
         if event.type() == QtCore.QEvent.Close and self.reg.get("panel") is not None:
             self.reg["panel"].shutdown()
+            self.reg["panel"] = None
         return False
 
 
@@ -1504,28 +1842,44 @@ def show_panel():
         QtWidgets.QMessageBox.warning(mw, "Cross-section viewer", problem)
         return None
     reg = builtins.__dict__.setdefault("_SCS_XSEC_PANEL", {})
-    if reg.get("panel") is not None:
+    dock = mw.findChild(QtWidgets.QDockWidget, OBJECT_NAME)
+    existing = reg.get("panel")
+    # Re-clicking the toolbar button while open for the exact same live document
+    # and source raises the panel instead of resetting the user's cut position.
+    same_live = False
+    if (dock is not None and dock.isVisible() and existing is not None
+            and getattr(existing, "source", None) == SOURCE
+            and dock.widget() is existing):
         try:
-            reg["panel"].shutdown()
+            same_live = (existing.doc is doc and existing.sync.isActive())
+        except ReferenceError:
+            same_live = False
+    if same_live:
+        dock.show()
+        dock.raise_()
+        return dock
+    if existing is not None:
+        try:
+            existing.shutdown()
         except Exception:
             pass
     try:
         panel = XsecPanel(doc)
     except Exception as exc:
-        QtWidgets.QMessageBox.critical(mw, "Cross-section viewer", "%s: %s\n\nCentreline: %s\n"
+        QtWidgets.QMessageBox.critical(mw, "Cross-section viewer", "%s: %s\n\nCenterline: %s\n"
                                        "Set SCS_MODELING_REPO if the checkout lives elsewhere."
                                        % (type(exc).__name__, exc, CENTRELINE))
         return None
     reg["panel"] = panel
-    dock = mw.findChild(QtWidgets.QDockWidget, OBJECT_NAME)
     if dock is None:
-        dock = QtWidgets.QDockWidget("Cross-section viewer", mw)
+        dock = QtWidgets.QDockWidget("Cross-section", mw)
         dock.setObjectName(OBJECT_NAME)
-        mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
+        scs_ui.attach_dock(mw, dock)
         reg["filter"] = CloseFilter(reg)
         dock.installEventFilter(reg["filter"])
     dock.setWidget(panel)
-    dock.setWindowTitle("Cross-section viewer — %s" % doc.Label)
+    dock.setWindowTitle("Cross-section")
+    dock.setToolTip("Cross-section viewer — %s" % doc.Label)
     dock.show()
     dock.raise_()
     return dock

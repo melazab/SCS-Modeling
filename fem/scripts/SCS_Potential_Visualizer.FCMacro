@@ -330,8 +330,7 @@ class PotentialVisualizerPanel(QtWidgets.QWidget):
         scroll.setWidget(content)
         root_layout.addWidget(scroll)
         outer = QtWidgets.QVBoxLayout(content)
-        outer.setContentsMargins(6, 6, 6, 6)
-        outer.setSpacing(6)
+        scs_ui.dock_margins(outer)
 
         self.lead_status = QtWidgets.QLabel("")
         self.lead_status.setAlignment(QtCore.Qt.AlignCenter)
@@ -370,6 +369,7 @@ class PotentialVisualizerPanel(QtWidgets.QWidget):
         outer.addWidget(self.background_check)
         self.btn_solve = QtWidgets.QPushButton("Solve")
         self.btn_solve.setMinimumHeight(30)
+        self.btn_solve.setCursor(QtCore.Qt.PointingHandCursor)
         self.btn_solve.setStyleSheet(scs_ui.action_style(self.btn_solve))
         self.btn_solve.clicked.connect(self.on_solve_button)
         outer.addWidget(self.btn_solve)
@@ -430,12 +430,13 @@ class PotentialVisualizerPanel(QtWidgets.QWidget):
         self.clamp_spin.setSpecialValueText("auto")
         self.clamp_spin.setValue(self.montage_obj.ClampVolts)
         self.clamp_spin.setToolTip(
-            "Colour scale saturates at +/- this voltage. auto: the 95th percentile of |V| "
+            "Color scale saturates at +/- this voltage. auto: the 95th percentile of |V| "
             "over epidural space, dura, CSF and the cord, for this montage.")
-        form.addRow("Colour range ±", self.clamp_spin)
+        form.addRow("Color range ±", self.clamp_spin)
         mv.addLayout(form)
         self.btn_plot = QtWidgets.QPushButton("Plot field")
         self.btn_plot.setMinimumHeight(30)
+        self.btn_plot.setCursor(QtCore.Qt.PointingHandCursor)
         self.btn_plot.setStyleSheet(scs_ui.action_style(self.btn_plot))
         self.btn_plot.setToolTip("Plot these currents on the solved field")
         self.btn_plot.clicked.connect(self.on_plot_button)
@@ -512,6 +513,7 @@ class PotentialVisualizerPanel(QtWidgets.QWidget):
 
         self.solve_detail = QtWidgets.QPlainTextEdit()
         self.solve_detail.setReadOnly(True)
+        self.solve_detail.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
         self.solve_detail.document().setMaximumBlockCount(200)
         self.solve_detail.setMaximumHeight(160)
         self.solve_detail.setVisible(False)
@@ -1020,9 +1022,10 @@ def show_panel():
     mw = FreeCADGui.getMainWindow()
     dock = mw.findChild(QtWidgets.QDockWidget, OBJECT_NAME)
     if dock is None:
-        dock = QtWidgets.QDockWidget("SCS Potential Visualizer", mw)
+        dock = QtWidgets.QDockWidget("Potential", mw)
         dock.setObjectName(OBJECT_NAME)
-        mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
+        dock.setToolTip("SCS Potential Visualizer")
+        scs_ui.attach_dock(mw, dock)
     old = dock.widget()
     # Reopening keeps the current panels, and any whose solve is still
     # running, unless this macro's code changed and nothing is solving.

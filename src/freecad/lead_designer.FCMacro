@@ -118,6 +118,7 @@ interpreter, and a few seconds of freeze on a button press is a far smaller
 problem than a background thread mutating a document while the user clicks in
 the tree.
 """
+import importlib
 import json
 import os
 import sys
@@ -137,6 +138,12 @@ except ImportError:                                     # pragma: no cover
 REPO = os.environ.get("SCS_MODELING_REPO",
                       os.path.expanduser("~/Projects/SCS-Modeling"))
 OBJECT_NAME = "SCS_LeadDesignerDock"       # so a second run re-uses the dock
+
+_FREECAD_DIR = os.path.join(REPO, "src", "freecad")
+if _FREECAD_DIR not in sys.path:
+    sys.path.insert(0, _FREECAD_DIR)
+import scs_ui  # noqa: E402
+scs_ui = importlib.reload(scs_ui)
 
 CUSTOM = "— custom —"
 
@@ -545,26 +552,27 @@ class LeadDesigner(QtWidgets.QWidget):
         self.loading = False
 
         outer = QtWidgets.QVBoxLayout(self)
-        outer.setContentsMargins(6, 6, 6, 6)
-        outer.setSpacing(6)
+        scs_ui.dock_margins(outer)
 
         # -- which anatomy the checks read: the session's set on disk, never
         # the document (anatomy.py). Named only when it is not the usual one.
         anat = blc.anatomy
         if anat.GEOMETRY != anat.GS.DEFAULT:
-            hint = QtWidgets.QLabel("Anatomy: %s" % anat.LABEL)
-            hint.setWordWrap(True)
-            hint.setStyleSheet("color: gray;")
+            hint = scs_ui.hint("Anatomy: %s" % anat.LABEL)
             hint.setToolTip("Every check reads this set's STLs from disk (%s), chosen by "
                             "SCS_GEOMETRY when FreeCAD started." % anat.STL_DIR)
             outer.addWidget(hint)
 
         # -- the leads ----------------------------------------------------
         add = QtWidgets.QHBoxLayout()
+        add.setSpacing(4)
         add.addWidget(QtWidgets.QLabel("Add lead:"))
         self.add_buttons = {}
         for kind in ("dorsal", "ventral", "drg"):
             btn = QtWidgets.QPushButton(TYPE_WORDS[kind].split(" ")[0])
+            btn.setMinimumHeight(24)
+            btn.setCursor(QtCore.Qt.PointingHandCursor)
+            btn.setStyleSheet(scs_ui.subtle_button_style(btn, radius=3, padding="2px 8px"))
             btn.setToolTip("Add a %s lead to the set. At most %d of each type."
                            % (TYPE_WORDS[kind].lower(), self.max_per_type))
             btn.clicked.connect(lambda _c=False, k=kind: self.add_lead(k))
@@ -574,7 +582,10 @@ class LeadDesigner(QtWidgets.QWidget):
                                "does not keep." % blc.anatomy.LABEL)
             add.addWidget(btn)
             self.add_buttons[kind] = btn
-        self.btn_remove = QtWidgets.QPushButton("Remove this lead")
+        self.btn_remove = QtWidgets.QPushButton("Remove")
+        self.btn_remove.setMinimumHeight(24)
+        self.btn_remove.setCursor(QtCore.Qt.PointingHandCursor)
+        self.btn_remove.setStyleSheet(scs_ui.subtle_button_style(self.btn_remove, radius=3, padding="2px 8px"))
         self.btn_remove.setToolTip("Remove the lead whose tab is showing.")
         self.btn_remove.clicked.connect(self.remove_lead)
         add.addWidget(self.btn_remove)
@@ -583,6 +594,7 @@ class LeadDesigner(QtWidgets.QWidget):
         self.tabs = QtWidgets.QTabWidget()
         self.tabs.setDocumentMode(True)
         outer.addWidget(self.tabs)
+        outer.addWidget(scs_ui.divider())
 
         # -- verdict -------------------------------------------------------
         self.banner = QtWidgets.QLabel("Not checked yet")
@@ -602,7 +614,11 @@ class LeadDesigner(QtWidgets.QWidget):
 
         # -- actions -------------------------------------------------------
         row1 = QtWidgets.QHBoxLayout()
+        row1.setSpacing(6)
         self.btn_check = QtWidgets.QPushButton("Check fit")
+        self.btn_check.setMinimumHeight(30)
+        self.btn_check.setCursor(QtCore.Qt.PointingHandCursor)
+        self.btn_check.setStyleSheet(scs_ui.action_style(self.btn_check))
         self.btn_check.setToolTip("Measure the space every lead would sit in, test "
                                   "every point on each lead's surface for being "
                                   "inside it, and measure the leads against each "
@@ -615,8 +631,9 @@ class LeadDesigner(QtWidgets.QWidget):
         # was. Checked and green: they are in the tree, under "13 SCS Leads".
         self.btn_preview = QtWidgets.QPushButton("Show leads")
         self.btn_preview.setCheckable(True)
-        self.btn_preview.setMinimumHeight(26)
-        self.btn_preview.setStyleSheet(self.toggle_style())
+        self.btn_preview.setMinimumHeight(30)
+        self.btn_preview.setCursor(QtCore.Qt.PointingHandCursor)
+        self.btn_preview.setStyleSheet(scs_ui.toggle_style(self.btn_preview))
         self.btn_preview.setToolTip(
             "Put every lead into the active document, in one group called "
             "\"13 SCS Leads\". Press again to take them out. They are "
@@ -627,6 +644,9 @@ class LeadDesigner(QtWidgets.QWidget):
 
         row2 = QtWidgets.QHBoxLayout()
         self.btn_export = QtWidgets.QPushButton("Export STLs")
+        self.btn_export.setMinimumHeight(26)
+        self.btn_export.setCursor(QtCore.Qt.PointingHandCursor)
+        self.btn_export.setStyleSheet(scs_ui.subtle_button_style(self.btn_export))
         self.btn_export.setToolTip("Write one STL per contact plus the insulator, "
                                    "for every lead, to generated_leads/. Only "
                                    "offered for a set that fits.")
@@ -634,9 +654,7 @@ class LeadDesigner(QtWidgets.QWidget):
         row2.addWidget(self.btn_export, 1)
         outer.addLayout(row2)
 
-        self.status = QtWidgets.QLabel("")
-        self.status.setWordWrap(True)
-        self.status.setStyleSheet("color: gray;")
+        self.status = scs_ui.hint()
         outer.addWidget(self.status)
 
         if not self.hydrate_from_document():
@@ -807,7 +825,7 @@ class LeadDesigner(QtWidgets.QWidget):
         fg, bg = BANNER.get(level, ("#333333", "#e0e0e0"))
         self.banner.setText(text)
         self.banner.setStyleSheet(
-            "background: %s; color: %s; border-radius: 3px; font-weight: bold;"
+            "background: %s; color: %s; border-radius: 4px; padding: 4px 8px; font-weight: 600;"
             % (bg, fg))
 
     def anatomy_problem(self):
@@ -1079,10 +1097,12 @@ def show_panel():
 
     dock = mw.findChild(QtWidgets.QDockWidget, OBJECT_NAME)
     if dock is None:
-        dock = QtWidgets.QDockWidget("Lead designer", mw)
+        dock = QtWidgets.QDockWidget("Leads", mw)
         dock.setObjectName(OBJECT_NAME)
-        mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
+        scs_ui.attach_dock(mw, dock)
     dock.setWidget(panel)
+    dock.setWindowTitle("Leads")
+    dock.setToolTip("Lead designer")
     dock.show()
     dock.raise_()
     return dock

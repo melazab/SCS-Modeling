@@ -168,15 +168,14 @@ PREVIEW_RGB = (1.0, 0.0, 1.0)   # magenta
 
 def anatomy_text():
     """One line when the anatomy is NOT the usual one (the fused T6-T12 set with
-    anisotropic white matter), else "": the panel says nothing in the normal
-    case (2026-11-05)."""
+    anisotropic white matter), else "": the panel says nothing in the normal case."""
     if C.GEOMETRY == "rado_up4_conformal" and C.SIGMA_ANISO:
         return ""
-    sets = {"rado_up4_conformal": "fused T6-T12 set (rado_up4_conformal)",
-            "rado": "RADO's own T10-T12 STLs (STL_files)"}
+    import geometry_sets as GS
+    label = GS.SETS.get(C.GEOMETRY, {}).get("label", C.GEOMETRY)
     wm = ("anisotropic white matter" if C.SIGMA_ANISO
           else "isotropic white matter %.4g S/m" % C.SIGMA["white"])
-    return "Anatomy: %s; %s" % (sets.get(C.GEOMETRY, C.GEOMETRY), wm)
+    return "Anatomy: %s; %s" % (label, wm)
 
 
 def get_target_document():
@@ -762,8 +761,7 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
         connect_runner(self, self.mesh_runner)
 
         outer = QtWidgets.QVBoxLayout(self)
-        outer.setContentsMargins(6, 6, 6, 6)
-        outer.setSpacing(6)
+        scs_ui.dock_margins(outer)
 
         # -- which anatomy gets meshed: config.py's set, not the document ---
         anatomy = QtWidgets.QLabel(anatomy_text())
@@ -890,6 +888,7 @@ class MeshGeneratorPanel(QtWidgets.QWidget):
         # -- one button, one progress view ----------------------------------
         self.btn_mesh = QtWidgets.QPushButton("Generate mesh")
         self.btn_mesh.setMinimumHeight(30)
+        self.btn_mesh.setCursor(QtCore.Qt.PointingHandCursor)
         self.btn_mesh.setStyleSheet(scs_ui.action_style(self.btn_mesh))
         self.btn_mesh.clicked.connect(self.toggle_mesh)
         outer.addWidget(self.btn_mesh)
@@ -1530,9 +1529,10 @@ def show_panel():
     dock = mw.findChild(QtWidgets.QDockWidget, OBJECT_NAME)
     old = None
     if dock is None:
-        dock = QtWidgets.QDockWidget("SCS Mesh Generator", mw)
+        dock = QtWidgets.QDockWidget("Mesh", mw)
         dock.setObjectName(OBJECT_NAME)
-        mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
+        dock.setToolTip("SCS Mesh Generator")
+        scs_ui.attach_dock(mw, dock)
     else:
         old = dock.widget()
         # Reopening a current panel must not abort jobs or discard edited

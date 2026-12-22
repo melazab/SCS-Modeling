@@ -32,7 +32,7 @@ STATE_COLOUR = {"running": "#a15c00", "queued": "#a15c00", "cancelling": "#a15c0
 LOCAL_TIPS = {"mesh_threads": "gmsh threads for meshing on this machine",
               "cpus": "Elmer MPI tasks, physical cores",
               "memory": "Solve memory limit; Automatic uses the worker's headroom limits. Meshing keeps its own "
-                        "memory estimate. Thread limits do not guarantee full utilisation."}
+                        "memory estimate. Thread limits do not guarantee full utilization."}
 REMOTE_TIP = ("Same options you would give sbatch or srun. Your default account and partition apply unless you "
               "add -A or -p (e.g. -p smp for more than 6 GB per CPU). With this profile, Generate Mesh and Solve "
               "sync the code to the cluster, submit there and fetch the results back; jobs keep running if "
@@ -59,11 +59,11 @@ class JobManager(QtWidgets.QWidget):
         self.clock = scs_stages.StageClock()
         self.monitor = scs_monitor.monitor()
         outer = QtWidgets.QVBoxLayout(self)
-        outer.setContentsMargins(6, 6, 6, 6)
-        outer.setSpacing(6)
+        scs_ui.dock_margins(outer)
 
         # -- Run on: the active model's profile ------------------------------
         row = QtWidgets.QHBoxLayout()
+        row.setSpacing(6)
         row.addWidget(QtWidgets.QLabel("Run on"))
         store = self.service.store
         self.keys = sorted(store.profiles, key=lambda k: (store.profiles[k]["backend"] != "local", k))
@@ -80,6 +80,7 @@ class JobManager(QtWidgets.QWidget):
         self.local_page = local
         lf = QtWidgets.QFormLayout(local)
         lf.setContentsMargins(0, 0, 0, 0)
+        lf.setLabelAlignment(QtCore.Qt.AlignRight)
         self.mesh_threads = QtWidgets.QSpinBox()
         self.mesh_threads.setRange(1, J.os.cpu_count() or 1)
         self.cpus = QtWidgets.QSpinBox()
@@ -98,6 +99,7 @@ class JobManager(QtWidgets.QWidget):
         self.remote_page = remote
         rf = QtWidgets.QFormLayout(remote)
         rf.setContentsMargins(0, 0, 0, 0)
+        rf.setLabelAlignment(QtCore.Qt.AlignRight)
         self.host = QtWidgets.QLineEdit()
         self.host.setToolTip("SSH host alias, as in ~/.ssh/config")
         self.sbatch = QtWidgets.QLineEdit()
@@ -109,11 +111,16 @@ class JobManager(QtWidgets.QWidget):
             w.textEdited.connect(self.mark_edited)
         box.addWidget(remote)
         buttons = QtWidgets.QHBoxLayout()
+        buttons.setSpacing(6)
         self.check = QtWidgets.QPushButton("Check cluster")
+        self.check.setCursor(QtCore.Qt.PointingHandCursor)
+        self.check.setStyleSheet(scs_ui.subtle_button_style(self.check))
         self.check.setToolTip("Loads the worker environment on the cluster and reads the real SLURM limits for these "
                               "options (partition memory per CPU, group CPU cap). Nothing is submitted.")
         self.check.clicked.connect(self.check_connection)
         self.save = QtWidgets.QPushButton("Save")
+        self.save.setCursor(QtCore.Qt.PointingHandCursor)
+        self.save.setStyleSheet(scs_ui.action_style(self.save))
         self.save.setToolTip("Save these settings; they apply to the next job. Running jobs keep their own.")
         self.save.clicked.connect(self.save_profile)
         buttons.addWidget(self.check)
@@ -124,6 +131,7 @@ class JobManager(QtWidgets.QWidget):
         self.notice = hint()
         self.notice.setVisible(False)
         outer.addWidget(self.notice)
+        outer.addWidget(scs_ui.divider())
 
         # -- jobs -----------------------------------------------------------
         self.table = QtWidgets.QTableWidget(0, 4)
@@ -132,7 +140,7 @@ class JobManager(QtWidgets.QWidget):
         hh.setStretchLastSection(True)
         for c in (0, 1, 2):
             hh.setSectionResizeMode(c, QtWidgets.QHeaderView.ResizeToContents)
-        self.table.verticalHeader().setVisible(False)
+        scs_ui.style_table(self.table, row_height=22)
         self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QtWidgets.QAbstractItemView.ExtendedSelection)
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
@@ -140,10 +148,15 @@ class JobManager(QtWidgets.QWidget):
         self.table.cellClicked.connect(self.select_job)
         outer.addWidget(self.table, 1)
         jb = QtWidgets.QHBoxLayout()
+        jb.setSpacing(6)
         self.cancel = QtWidgets.QPushButton("Cancel job")
+        self.cancel.setCursor(QtCore.Qt.PointingHandCursor)
+        self.cancel.setStyleSheet(scs_ui.subtle_button_style(self.cancel))
         self.cancel.setToolTip("Cancel the selected running job (scancel on the cluster). Finished results are kept.")
         self.cancel.clicked.connect(self.cancel_job)
         self.clear = QtWidgets.QPushButton("Clear selected")
+        self.clear.setCursor(QtCore.Qt.PointingHandCursor)
+        self.clear.setStyleSheet(scs_ui.subtle_button_style(self.clear))
         self.clear.setToolTip("Remove the selected finished jobs from the list (Ctrl- or Shift-click to pick "
                               "several). Records move to fem/out/jobs/cleared/; results are not touched.")
         self.clear.clicked.connect(self.clear_selected)
@@ -152,6 +165,7 @@ class JobManager(QtWidgets.QWidget):
         jb.addStretch(1)
         self.copy = QtWidgets.QToolButton()
         self.copy.setText("Copy record")
+        self.copy.setCursor(QtCore.Qt.PointingHandCursor)
         self.copy.setToolTip("Copy the selected job's full record (JSON) to the clipboard")
         self.copy.clicked.connect(self.copy_record)
         jb.addWidget(self.copy)
@@ -272,7 +286,8 @@ class JobManager(QtWidgets.QWidget):
         doc = App.ActiveDocument
         dock = self.parentWidget()
         if isinstance(dock, QtWidgets.QDockWidget):
-            dock.setWindowTitle("SCS Job Manager — " + (doc.Label if doc else "no model open"))
+            dock.setWindowTitle("Jobs")
+            dock.setToolTip("SCS Job Manager — " + (doc.Label if doc else "no model open"))
         if doc is not None:
             key = self.service.profile_key(doc)
             if key in self.keys and self.keys[self.run_on.index()] != key and not self.save.isEnabled():
@@ -441,14 +456,18 @@ class JobManager(QtWidgets.QWidget):
 def show():
     """Open the Job Manager. Re-running rebuilds the window from the current
     code (the jobs live in scs_job_service, which is never rebuilt)."""
+    import os
+    import sys
     import FreeCADGui as Gui
+    sys.path.insert(0, os.path.join(Path(__file__).resolve().parents[2], "src", "freecad"))
+    import scs_ui
     mw = Gui.getMainWindow()
     service().adopt_open_panels()
     dock = mw.findChild(QtWidgets.QDockWidget, "SCS_JobManagerDock")
     if dock is None:
-        dock = QtWidgets.QDockWidget("SCS Job Manager", mw)
+        dock = QtWidgets.QDockWidget("Jobs", mw)
         dock.setObjectName("SCS_JobManagerDock")
-        mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
+        scs_ui.attach_dock(mw, dock)
     old = dock.widget()
     if old is not None and hasattr(old, "timer"):
         old.timer.stop()

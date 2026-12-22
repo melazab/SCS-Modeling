@@ -76,9 +76,9 @@ GROUP = "Tract_bodies"
 THICK_MM = 0.3
 # PAM50 info_label.txt "Combined labels" (ids are per side pairs 2k, 2k+1).
 FUNICULI = (("Dorsal columns", range(0, 4)), ("Lateral funiculus", range(4, 14)),
-            ("Ventral funiculus", range(14, 30)), ("Grey matter", range(30, 36)))
-CORD_LABELS = ("Spinal cord — white matter", "Spinal cord — grey matter")
-PLAIN = {"WM": "white", "GM": "grey"}
+            ("Ventral funiculus", range(14, 30)), ("Gray matter", range(30, 36)))
+CORD_LABELS = ("Spinal cord — white matter", "Spinal cord — grey matter", "Spinal cord — gray matter")
+PLAIN = {"WM": "white", "GM": "gray"}
 
 
 def hex_rgb(h):
@@ -150,26 +150,30 @@ class TractPanel(QtWidgets.QWidget):
             self.info.setdefault(t["short"], (t["colour"], t["tissue"]))
 
         lay = QtWidgets.QVBoxLayout(self)
+        scs_ui.dock_margins(lay)
         self.toggle = scs_ui.StateToggle(
             "Show tracts", "Tracts shown",
             "Put the PAM50 tracts into the document, in \"Tract bodies\". "
-            "While they are shown the cord's white and grey matter are hidden, because "
+            "While they are shown the cord's white and gray matter are hidden, because "
             "the tracts fill them exactly; press again to take the tracts out and bring "
             "the cord back.")
         self.toggle.toggled.connect(self.on_toggle)
         lay.addWidget(self.toggle)
         self.fib_toggle = scs_ui.StateToggle(
-            "Show fibres", "Fibres shown",
-            "The fibres placed for the threshold runs (src/atlas/place_fibers.py): dorsal columns "
-            "and spinothalamic, as lines in their tract's colour, following Side. They show as "
+            "Show fibers", "Fibers shown",
+            "The fibers placed for the threshold runs (src/atlas/place_fibers.py): dorsal columns "
+            "and spinothalamic, as lines in their tract's color, following Side. They show as "
             "dots in the Cross-section viewer's thin slice.")
         self.fib_toggle.toggled.connect(self.on_fibres)
         self.fib_index = os.path.join(FIBRES, "fibers.json")
         self.fib_toggle.setEnabled(os.path.exists(self.fib_index))
         lay.addWidget(self.fib_toggle)
+        lay.addWidget(scs_ui.divider())
 
         form = QtWidgets.QFormLayout()
         form.setLabelAlignment(QtCore.Qt.AlignRight)
+        form.setHorizontalSpacing(8)
+        form.setVerticalSpacing(5)
         self.mode = scs_ui.Segmented(["Bodies", "Slices"], [
             "One continuous body per tract and side, blended between vertebrae",
             "One thin slice per vertebra (%s), each from that vertebra's own map" % self.level_range()])
@@ -180,6 +184,7 @@ class TractPanel(QtWidgets.QWidget):
         self.side.changed.connect(lambda _i: self.apply_visibility())
         form.addRow("Side", self.side)
         lay.addLayout(form)
+        lay.addWidget(scs_ui.divider())
 
         self.tree = QtWidgets.QTreeWidget()
         self.tree.setColumnCount(2)
@@ -189,6 +194,8 @@ class TractPanel(QtWidgets.QWidget):
         self.tree.header().setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeToContents)
         self.tree.setRootIsDecorated(True)
         self.tree.setUniformRowHeights(True)
+        self.tree.setAlternatingRowColors(True)
+        self.tree.setIconSize(QtCore.QSize(12, 12))
         self.items = {}
         area = {}
         for b in self.index["bodies"]:
@@ -206,8 +213,7 @@ class TractPanel(QtWidgets.QWidget):
                 total += a
                 it = QtWidgets.QTreeWidgetItem([capital(t["short"].split(" (")[0]), "%.2f" % a if a else "—"])
                 it.setFlags(it.flags() | QtCore.Qt.ItemIsUserCheckable)
-                pm = QtGui.QPixmap(12, 12); pm.fill(QtGui.QColor(t["colour"]))
-                it.setIcon(0, QtGui.QIcon(pm))
+                it.setIcon(0, scs_ui.color_icon(t["colour"], size=12))
                 it.setTextAlignment(1, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
                 it.setCheckState(0, QtCore.Qt.Checked)
                 it.setToolTip(0, "%s (PAM50 labels %d and %d)" % (t["name"].replace("WM left ", "").replace("GM left ", ""), i, i + 1))
@@ -224,7 +230,7 @@ class TractPanel(QtWidgets.QWidget):
 
         h = scs_ui.hint("PAM50 atlas, %s" % self.level_range())
         h.setToolTip(
-            "Registration fits only the white/grey outline (RADO has no image contrast), so "
+            "Registration fits only the white/gray outline (RADO has no image contrast), so "
             "the layout inside the white matter is the atlas' prior.\n"
             "Cuneatus below ~T6 and the 'spinal lemniscus' (spinothalamic + spinoreticular "
             "together) are atlas conventions, not anatomy.\n"
@@ -499,14 +505,16 @@ def show_panel():
         return None
     dock = mw.findChild(QtWidgets.QDockWidget, OBJECT_NAME)
     if dock is None:
-        dock = QtWidgets.QDockWidget("Tract visualizer", mw)
+        dock = QtWidgets.QDockWidget("Tracts", mw)
         dock.setObjectName(OBJECT_NAME)
-        mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
+        scs_ui.attach_dock(mw, dock)
+        scs_ui.install_close_hook(dock)
     old = dock.widget()
     if old is not None and hasattr(old, "shutdown"):
         old.shutdown()
     dock.setWidget(panel)
-    dock.setWindowTitle("Tract visualizer — %s" % doc.Label)
+    dock.setWindowTitle("Tracts")
+    dock.setToolTip("Tract visualizer — %s" % doc.Label)
     dock.show()
     dock.raise_()
     return dock

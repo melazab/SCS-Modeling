@@ -157,6 +157,7 @@ class SCSSwitchAnatomyCommand:
         import FreeCADGui
         import geometry_sets as GS
         import scs_anatomy_switch
+        import scs_ui
 
         QtWidgets = _qt_widgets()
         mw = FreeCADGui.getMainWindow()
@@ -167,15 +168,19 @@ class SCSSwitchAnatomyCommand:
         dlg.setWindowTitle("Switch Anatomy Set")
         dlg.setMinimumWidth(460)
         layout = QtWidgets.QVBoxLayout(dlg)
+        scs_ui.dock_margins(layout, margin=12, spacing=8)
 
         intro = QtWidgets.QLabel(
-            "Select the active anatomy geometry set for SCS tools.\n"
-            "Switches immediately without restarting FreeCAD."
+            "<b>Active anatomy set:</b> %s<br>"
+            "<span style='color:gray;'>Select an anatomy geometry set for SCS tools. "
+            "Switches live without restarting FreeCAD.</span>" % GS.SETS[active]["label"]
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
+        layout.addWidget(scs_ui.divider(dlg))
 
         combo = QtWidgets.QComboBox(dlg)
+        combo.setMinimumHeight(28)
         current_idx = 0
         for idx, key in enumerate(keys):
             label = GS.SETS[key]["label"]
@@ -195,8 +200,7 @@ class SCSSwitchAnatomyCommand:
         open_cb.setChecked(True)
         layout.addWidget(open_cb)
 
-        status_lbl = QtWidgets.QLabel(dlg)
-        status_lbl.setWordWrap(True)
+        status_lbl = scs_ui.hint()
         layout.addWidget(status_lbl)
 
         buttons = QtWidgets.QDialogButtonBox(
@@ -204,6 +208,7 @@ class SCSSwitchAnatomyCommand:
         )
         ok_btn = buttons.button(QtWidgets.QDialogButtonBox.Ok)
         ok_btn.setText("Switch")
+        ok_btn.setStyleSheet(scs_ui.action_style(ok_btn))
         buttons.accepted.connect(dlg.accept)
         buttons.rejected.connect(dlg.reject)
         layout.addWidget(buttons)
