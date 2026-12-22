@@ -63,6 +63,7 @@ if run rami; then
 fi
 if run assemble; then
   $PY src/extend/assemble_set.py                                              # -> normal_t6_t11_assembled (symlinks)
+  "${CAP[@]}" $PY src/extend/mirror_set.py                                    # strict right -> left bilateral symmetry about x = x0
 fi
 if run vessels; then
   "${CAP[@]}" $PY src/extend/fit_sleeves.py                                   # RADO's dural sleeves stay out of the discs

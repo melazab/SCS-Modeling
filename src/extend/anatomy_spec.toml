@@ -30,7 +30,13 @@ busscher = "Busscher I, et al. Comparative anatomical dimensions of the complete
 singh = "Singh R, et al. Morphometric measurements of cadaveric thoracic spine in Indian population. 2011 (vertebral body widths)"
 hines = "Hines et al., Thoracic canal morphology on preoperative MRI in SCS patients (provisional reference replaced by Holsheimer 1994)"
 holsheimer = "Holsheimer J, den Boer JA, Struijk JJ, Rozeboom AR. MR assessment of the normal position of the spinal cord in the spinal canal. AJNR 1994;15(5):951-959 (dorsal CSF 4.0-8.5 mm at T5-T6, ~5.0 mm at T8, 2.0-6.0 mm at T11; ventral CSF ~2.0-2.5 mm thoracic)"
+kim = "Kim JH, et al. Anatomical study of the thoracic spinal nerve roots and dorsal root entry zone. J Korean Neurosurg Soc 2012 (16 cadavers)"
+li = "Li B, et al. Utilizing pre-operative MR imaging and adapting optimal needle puncture approach to improve radiofrequency ablation fraction of thoracic dorsal root ganglia. Sci Rep 2021;11:18589"
 rado = "Khadka N, et al. Realistic anatomically detailed open-source spinal cord stimulation (RADO-SCS) model. J Neural Eng 2020;17:026033"
+
+# ------------------------------------------------------------------ symmetry
+[symmetry]
+bilateral_mirror = { value = "right -> left across the cord centerline sagittal plane (x = x0), applied to all midline and lateral structures (mirror_set.py)", source = "modeling choice", ref = "Cramer & Darby 3e p. 302; Kim et al. 2012; Li et al. 2021 (no systematic left-right thoracic root height offset documented)", status = "decided (2026-12-22)", reason = "removes RADO placement asymmetry (e.g., 3.4 mm T9 left-right root offset) so left-right stimulation comparisons isolate lead geometry and polarity" }
 
 # ------------------------------------------------------------------ levels
 [levels]

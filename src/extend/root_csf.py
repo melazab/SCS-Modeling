@@ -104,10 +104,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--set", default=os.path.join(g, "normal_t6_t11_assembled"))
     ap.add_argument("--rado", default=os.path.join(mk.C.ROOT, "STL_files"))
+    ap.add_argument("--no-recover", action="store_true",
+                    help="skip recovering RADO lowercase .stl files (e.g. after mirror_set.py)")
     a = ap.parse_args()
     for nm, want in ((CSF_NAME, "csf"), (EPI_NAME, "dura")):
         assert mk.pipe_of("AprilRootBranchRootR-1 AprilDorsolBranchMiddleR-1" + nm) == want, nm
-    report = dict(recovered=recover_lowercase(a.set, a.rado), middle=[])
+    skip_recover = a.no_recover or os.path.exists(os.path.join(a.set, "mirror_set.json"))
+    report = dict(recovered=[] if skip_recover else recover_lowercase(a.set, a.rado), middle=[])
     sac_f = max((f for f in glob.glob(os.path.join(a.set, "*.STL")) if tissue(f) == "csf"), key=os.path.getsize)
     sac = mk.read_tri(sac_f).reshape(-1, 3)[::20]
     G = ganglia(a.set, sac)
