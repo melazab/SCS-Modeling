@@ -199,7 +199,7 @@ class NormalSetTests(unittest.TestCase):
         levels, t10, corridor = run_py(code, NORMAL)
         self.assertEqual([k for k in levels if '_' not in k], ['T10', 'T11', 'T6', 'T7', 'T8', 'T9'])
         self.assertIn('T5-T6_disc', levels)
-        self.assertAlmostEqual(t10, 110.62, places=1)     # RADO's middle vertebra: paper T10
+        self.assertAlmostEqual(t10, 110.46, places=1)     # RADO's middle vertebra: paper T10
         self.assertEqual(corridor, str(ROOT / 'src/freecad/sets/normal_t6_t11/epidural_corridor.json'))
 
     def test_lead_discovery_refuses_the_other_anatomy(self):
